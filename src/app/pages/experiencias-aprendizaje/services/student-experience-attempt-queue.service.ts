@@ -64,6 +64,7 @@ export class StudentExperienceAttemptQueueService {
 
   async list(studentId: string): Promise<AttemptQueueOperation[]> {
     if (!studentId) throw new Error('No se puede acceder a una cola sin UID.');
+    await this.migrateLegacyQueue(studentId);
     const records = await this.database.getAllByStudent<AttemptQueueOperation>('queue', studentId);
     if (records.some((item) => !item || item.studentId !== studentId)) {
       throw new Error('La cola contiene operaciones de una cuenta diferente.');
@@ -90,6 +91,23 @@ export class StudentExperienceAttemptQueueService {
       await this.database.put('queue', { ...rest, status: 'pending' } as AttemptQueueOperation);
     }
     return failed.length;
+  }
+
+  private async migrateLegacyQueue(studentId: string): Promise<void> {
+    if (typeof localStorage === 'undefined') return;
+    const legacyKey = `tellus.experience-attempt-queue.v1.${encodeURIComponent(studentId)}`;
+    const raw = localStorage.getItem(legacyKey);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) throw new Error('La cola anterior tiene un formato inválido; se conserva sin modificar.');
+    for (const item of parsed as AttemptQueueOperation[]) {
+      if (!item || item.studentId !== studentId || !item.operationId) {
+        throw new Error('La cola anterior contiene datos de otra cuenta; se conserva sin modificar.');
+      }
+      await this.database.put('queue', this.encode(item) as AttemptQueueOperation);
+    }
+    // Solo se elimina el origen cuando todas las operaciones fueron copiadas.
+    localStorage.removeItem(legacyKey);
   }
 
   private async append(operation: AttemptQueueOperation): Promise<void> {
