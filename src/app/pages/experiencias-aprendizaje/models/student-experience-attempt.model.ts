@@ -168,7 +168,6 @@ export type UpdateStudentExperienceAttemptInput = Partial<
     | 'finalAssessment'
     | 'progress'
     | 'evidences'
-    | 'updatedAt'
     | 'completedAt'
     | 'submittedAt'
   >
