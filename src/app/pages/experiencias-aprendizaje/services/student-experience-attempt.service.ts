@@ -60,10 +60,30 @@ export class StudentExperienceAttemptService {
    * Registra una creación local sin conexión. El attemptId queda reservado
    * localmente y se conserva al sincronizar; attemptNumber se asigna en Firestore.
    */
-  enqueueCreate(input: CreateStudentExperienceAttemptInput): AttemptQueueOperation {
+  async enqueueCreate(input: CreateStudentExperienceAttemptInput): Promise<AttemptQueueOperation> {
     const studentId = this.requireAuthenticatedUid();
     this.validateCreateInput(input);
-    return this.queue.enqueueCreate(studentId, input);
+    const operation = await this.queue.enqueueCreate(studentId, input);
+    const now = Timestamp.now();
+    const draft: StudentExperienceAttemptWithId = {
+      studentId,
+      experienceId: input.experienceId.trim(),
+      packageVersion: input.packageVersion.trim(),
+      attemptNumber: 0,
+      status: 'in_progress',
+      ...(input.academicContext ? { academicContext: input.academicContext } : {}),
+      missions: [],
+      laboratories: [],
+      progress: { completedMissions: 0, totalMissions: 0, completedLaboratories: 0, totalLaboratories: 0, percentage: 0 },
+      evidences: [],
+      startedAt: now,
+      updatedAt: now,
+      schemaVersion: 1,
+      attemptId: operation.attemptId,
+      localOnly: true
+    };
+    await this.cache.save(draft);
+    return operation;
   }
 
   /** Registra una actualización local para sincronizarla en orden más adelante. */
@@ -71,16 +91,16 @@ export class StudentExperienceAttemptService {
     experienceId: string,
     attemptId: string,
     changes: UpdateStudentExperienceAttemptInput
-  ): AttemptQueueOperation {
+  ): Promise<AttemptQueueOperation> {
     const studentId = this.requireAuthenticatedUid();
     this.validateUpdateInput(changes);
     if (!experienceId.trim() || !attemptId.trim()) {
       throw new Error('La experiencia y el intento son obligatorios.');
     }
-    const operation = this.queue.enqueueUpdate(studentId, experienceId, attemptId, changes);
-    const cached = this.cache.read(studentId, experienceId, attemptId);
+    const operation = await this.queue.enqueueUpdate(studentId, experienceId, attemptId, changes);
+    const cached = await this.cache.read(studentId, experienceId, attemptId);
     if (cached) {
-      this.cache.save({
+      await this.cache.save({
         ...cached,
         ...changes,
         updatedAt: Timestamp.now()
@@ -109,7 +129,7 @@ export class StudentExperienceAttemptService {
       return {
         synced: 0,
         failed: 0,
-        remaining: this.queue.list(studentId).filter((item) => item.status !== 'synced').length
+        remaining: (await this.queue.list(studentId)).filter((item) => item.status !== 'synced').length
       };
     }
 
@@ -127,11 +147,11 @@ export class StudentExperienceAttemptService {
 
       try {
         await this.applyQueuedOperation(operation, studentId);
-        this.queue.setStatus(studentId, operation.operationId, 'synced');
+        await this.queue.setStatus(studentId, operation.operationId, 'synced');
         synced++;
       } catch (error) {
         const message = this.errorMessage(error);
-        this.queue.setStatus(studentId, operation.operationId, 'error', message);
+        await this.queue.setStatus(studentId, operation.operationId, 'error', message);
         failed++;
         // Mantener el orden: no aplicar operaciones posteriores sobre una anterior fallida.
         break;
@@ -155,7 +175,7 @@ export class StudentExperienceAttemptService {
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === 'unavailable' || code === 'deadline-exceeded') {
-        const cached = this.cache.read(studentId, experienceId, attemptId);
+        const cached = await this.cache.read(studentId, experienceId, attemptId);
         if (cached && cached.studentId === studentId && cached.experienceId === experienceId) {
           return cached;
         }
@@ -170,7 +190,7 @@ export class StudentExperienceAttemptService {
     }
 
     const result = { ...data, attemptId: snapshot.id };
-    this.cache.save(result);
+    await this.cache.save(result);
     return result;
   }
 
@@ -293,7 +313,7 @@ export class StudentExperienceAttemptService {
       return { ...attempt, attemptId };
     });
 
-    this.cache.save(created);
+    await this.cache.save(created);
     return created;
   }
 
@@ -319,7 +339,7 @@ export class StudentExperienceAttemptService {
       return { ...current, ...updatePayload, attemptId };
     });
 
-    this.cache.save(updated);
+    await this.cache.save(updated);
     return updated;
   }
 
