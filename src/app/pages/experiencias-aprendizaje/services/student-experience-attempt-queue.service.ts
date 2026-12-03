@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { collection, doc } from 'firebase/firestore';
+import { collection, doc, Timestamp } from 'firebase/firestore';
 
 import { db } from '../../../../environments/firebase.config';
 import {
@@ -174,7 +174,7 @@ export class StudentExperienceAttemptQueueService {
         (value as { __tellusTimestamp: unknown }).__tellusTimestamp === true
       ) {
         const timestamp = value as { seconds: number; nanoseconds: number };
-        return new Date(timestamp.seconds * 1000 + timestamp.nanoseconds / 1_000_000);
+        return new Timestamp(timestamp.seconds, timestamp.nanoseconds);
       }
       return Object.fromEntries(
         Object.entries(value).map(([key, item]) => [key, this.decode(item)])
