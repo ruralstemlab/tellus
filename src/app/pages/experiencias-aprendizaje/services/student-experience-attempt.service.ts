@@ -102,7 +102,7 @@ export class StudentExperienceAttemptService {
     attemptId: string
   ): Promise<StudentExperienceAttemptWithId | null> {
     const studentId = this.requireAuthenticatedUid();
-    let snapshot;
+    let snapshot: Awaited<ReturnType<typeof getDoc>>;
     try {
       snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
     } catch (error) {
@@ -186,12 +186,32 @@ export class StudentExperienceAttemptService {
         throw new Error('No tienes autorización para modificar este intento.');
       }
 
-      const safeChanges = { ...changes, updatedAt: Timestamp.now() };
-      transaction.set(attemptRef, safeChanges, { merge: true });
+      const allowedFields = [
+        'status',
+        'diagnostic',
+        'missions',
+        'laboratories',
+        'finalAssessment',
+        'progress',
+        'evidences',
+        'completedAt',
+        'submittedAt'
+      ] as const;
+      const safeChanges = Object.fromEntries(
+        Object.entries(changes).filter(([key]) =>
+          (allowedFields as readonly string[]).includes(key)
+        )
+      );
+      if (Object.keys(safeChanges).length !== Object.keys(changes).length) {
+        throw new Error('La actualización contiene campos no permitidos.');
+      }
+
+      const updatePayload = { ...safeChanges, updatedAt: Timestamp.now() };
+      transaction.set(attemptRef, updatePayload, { merge: true });
 
       return {
         ...current,
-        ...safeChanges,
+        ...updatePayload,
         attemptId
       };
     });
@@ -217,8 +237,19 @@ export class StudentExperienceAttemptService {
     if (!changes || Object.keys(changes).length === 0) {
       throw new Error('Debes proporcionar al menos un campo para actualizar.');
     }
-    if ('updatedAt' in changes) {
-      throw new Error('updatedAt es administrado por el servicio.');
+    const allowedFields = new Set([
+      'status',
+      'diagnostic',
+      'missions',
+      'laboratories',
+      'finalAssessment',
+      'progress',
+      'evidences',
+      'completedAt',
+      'submittedAt'
+    ]);
+    if (Object.keys(changes).some((key) => !allowedFields.has(key))) {
+      throw new Error('La actualización contiene campos no permitidos.');
     }
   }
 
