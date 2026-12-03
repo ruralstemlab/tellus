@@ -285,7 +285,7 @@ export class StudentExperienceAttemptService {
       }
     });
     // Si la caché no pudo persistir un borrador, se reconstruye desde la operación de creación.
-    queued.filter((item) =>
+    queued.filter((item): item is Extract<AttemptQueueOperation, { kind: 'create' }> =>
       item.kind === 'create' && item.status !== 'synced' && item.experienceId === experienceId
     ).forEach((operation) => {
       if (!byId.has(operation.attemptId)) {
