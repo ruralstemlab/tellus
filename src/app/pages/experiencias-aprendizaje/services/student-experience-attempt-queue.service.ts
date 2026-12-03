@@ -37,12 +37,12 @@ export type AttemptQueueOperation = CreateAttemptQueueOperation | UpdateAttemptQ
 export class StudentExperienceAttemptQueueService {
   constructor(private readonly database: StudentExperienceIndexedDbService) {}
 
-  async enqueueCreate(studentId: string, input: CreateStudentExperienceAttemptInput): Promise<CreateAttemptQueueOperation> {
+  async enqueueCreate(studentId: string, input: CreateStudentExperienceAttemptInput, reservedAttemptId?: string): Promise<CreateAttemptQueueOperation> {
     const operation: CreateAttemptQueueOperation = {
       operationId: doc(collection(db, 'experienceAttemptQueueIds')).id,
       studentId,
       experienceId: input.experienceId.trim(),
-      attemptId: doc(collection(db, 'experienceAttempts')).id,
+      attemptId: reservedAttemptId ?? doc(collection(db, 'experienceAttempts')).id,
       createdAt: Date.now(),
       status: 'pending',
       kind: 'create',
