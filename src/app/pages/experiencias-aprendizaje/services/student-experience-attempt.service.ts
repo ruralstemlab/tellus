@@ -110,12 +110,12 @@ export class StudentExperienceAttemptService {
   }
 
   /** Devuelve la cola de la cuenta actualmente autenticada. */
-  getQueue(): AttemptQueueOperation[] {
+  getQueue(): Promise<AttemptQueueOperation[]> {
     return this.queue.list(this.requireAuthenticatedUid());
   }
 
   /** Convierte operaciones con error en pendientes para permitir un nuevo intento. */
-  retryFailedQueueOperations(): number {
+  retryFailedQueueOperations(): Promise<number> {
     return this.queue.retryErrors(this.requireAuthenticatedUid());
   }
 
@@ -135,7 +135,7 @@ export class StudentExperienceAttemptService {
 
     let synced = 0;
     let failed = 0;
-    const pending = this.queue.list(studentId)
+    const pending = (await this.queue.list(studentId))
       .filter((item) => item.status === 'pending')
       .sort((a, b) => a.createdAt - b.createdAt);
 
@@ -158,7 +158,7 @@ export class StudentExperienceAttemptService {
       }
     }
 
-    const remaining = this.queue.list(studentId)
+    const remaining = (await this.queue.list(studentId))
       .filter((item) => item.status !== 'synced').length;
     return { synced, failed, remaining };
   }
@@ -206,14 +206,24 @@ export class StudentExperienceAttemptService {
       limit(100)
     );
 
-    const snapshot = await getDocs(attemptsQuery);
-    const attempts = snapshot.docs.map((item) => ({
-      ...(item.data() as StudentExperienceAttempt),
-      attemptId: item.id
-    }));
+    let attempts: StudentExperienceAttemptWithId[] = [];
+    try {
+      const snapshot = await getDocs(attemptsQuery);
+      attempts = snapshot.docs.map((item) => ({
+        ...(item.data() as StudentExperienceAttempt),
+        attemptId: item.id
+      }));
+      for (const attempt of attempts) await this.cache.save(attempt);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code !== 'unavailable' && code !== 'deadline-exceeded' &&
+          !(typeof navigator !== 'undefined' && !navigator.onLine)) throw error;
+    }
 
-    attempts.forEach((attempt) => this.cache.save(attempt));
-    return attempts;
+    const local = await this.cache.listByExperience(studentId, experienceId);
+    const byId = new Map<string, StudentExperienceAttemptWithId>();
+    [...attempts, ...local].forEach((attempt) => byId.set(attempt.attemptId, attempt));
+    return [...byId.values()].sort((a, b) => b.startedAt.toMillis() - a.startedAt.toMillis());
   }
 
   async update(
