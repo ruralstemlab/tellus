@@ -16,7 +16,7 @@ export class StudentExperienceIndexedDbService {
       return Promise.reject(new Error('IndexedDB no está disponible en este navegador.'));
     }
     if (!this.databasePromise) {
-      this.databasePromise = new Promise((resolve, reject) => {
+      this.databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(this.databaseName, this.databaseVersion);
         request.onupgradeneeded = () => {
           const database = request.result;
@@ -44,7 +44,11 @@ export class StudentExperienceIndexedDbService {
         throw error;
       });
     }
-    return this.databasePromise;
+    const databasePromise = this.databasePromise;
+    if (!databasePromise) {
+      return Promise.reject(new Error('No se pudo inicializar la conexión con IndexedDB.'));
+    }
+    return databasePromise;
   }
 
   async put<T extends { key: string }>(storeName: 'attempts', value: T): Promise<void>;
