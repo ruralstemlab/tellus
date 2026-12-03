@@ -38,6 +38,10 @@ export class StudentExperienceIndexedDbService {
         };
         request.onerror = () => reject(request.error ?? new Error('No se pudo abrir IndexedDB.'));
         request.onblocked = () => reject(new Error('La actualización de IndexedDB está bloqueada por otra pestaña.'));
+      }).catch((error: unknown) => {
+        // Permite reintentar si IndexedDB estaba bloqueada o falló temporalmente.
+        this.databasePromise = undefined;
+        throw error;
       });
     }
     return this.databasePromise;
