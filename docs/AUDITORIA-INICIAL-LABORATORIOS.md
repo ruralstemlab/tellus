@@ -141,5 +141,9 @@ Antes de programar la carga, ejecución e integración, revisar:
 - Estrategia de alojamiento y ejecución segura de paquetes HTML.
 - Modelos, servicios y reglas actuales de TELLUS Learning para definir una interfaz de integración sin acoplamiento interno.
 - Formato de intercambio de contexto, resultados y evidencias entre los módulos.
+- Persistencia local del avance por estudiante, reanudación en el mismo dispositivo y estrategia de sincronización con el SGA.
+- Representación estructurada de diagnóstico, misiones aprobadas, desbloqueo de laboratorios, progreso real, evaluación final y dimensiones del radar asociadas al referente ICFES.
+- Generación y transferencia del informe PDF como evidencia integral, además de los resultados estructurados.
+- Diseño de ajustes DUA/PIAR y tratamiento confidencial de los datos estrictamente necesarios.
 
 **Conclusión:** el módulo actual tiene una base visual que debe conservarse. Su estructura funcional es sencilla y las subpáginas por área están vacías; por eso la transformación más segura es convertir la landing STEAM en el acceso al catálogo de experiencias, conservando su diseño y evitando rediseñar componentes globales. La nueva funcionalidad será propia, pero se integrará con TELLUS Learning como SGA mediante un contrato de datos que permita aprovechar resultados y evidencias dentro del seguimiento académico.
