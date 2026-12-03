@@ -47,7 +47,9 @@ export class StudentExperienceIndexedDbService {
   async put<T extends { operationId: string }>(storeName: 'queue', value: T): Promise<void>;
   async put(storeName: 'attempts' | 'queue', value: { key?: string; operationId?: string }): Promise<void> {
     const database = await this.openDatabase();
-    await this.request<IDBValidKey>(database.transaction(storeName, 'readwrite').objectStore(storeName).put(value));
+    const transaction = database.transaction(storeName, 'readwrite');
+    transaction.objectStore(storeName).put(value);
+    await this.transactionDone(transaction);
   }
 
   async get<T>(storeName: 'attempts' | 'queue', key: IDBValidKey): Promise<T | undefined> {
@@ -63,7 +65,17 @@ export class StudentExperienceIndexedDbService {
 
   async delete(storeName: 'attempts' | 'queue', key: IDBValidKey): Promise<void> {
     const database = await this.openDatabase();
-    await this.request<undefined>(database.transaction(storeName, 'readwrite').objectStore(storeName).delete(key));
+    const transaction = database.transaction(storeName, 'readwrite');
+    transaction.objectStore(storeName).delete(key);
+    await this.transactionDone(transaction);
+  }
+
+  private transactionDone(transaction: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('La transacción IndexedDB falló.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('La transacción IndexedDB fue cancelada.'));
+    });
   }
 
   private request<T>(request: IDBRequest<T>): Promise<T> {
