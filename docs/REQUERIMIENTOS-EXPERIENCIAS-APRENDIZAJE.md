@@ -122,35 +122,55 @@ La experiencia debe contemplar los datos académicos acordados:
 
 Se debe evitar solicitar datos personales que no sean necesarios para el propósito educativo.
 
-### 7.2 Prueba diagnóstica
-Instrumento inicial para reconocer conocimientos previos y desempeño de entrada frente a los objetivos definidos.
+### 7.2 Diagnóstico inicial
+
+Instrumento de entrada que registra el desempeño del estudiante antes de desarrollar la ruta de aprendizaje. Sus resultados deben quedar asociados a las dimensiones, competencias o componentes evaluados para que puedan compararse posteriormente con la evaluación final.
 
 ### 7.3 Contenidos de aprendizaje
+
 Desarrollo conceptual, explicaciones, ejemplos, recursos y contextualización de los saberes que se trabajarán.
 
-### 7.4 Laboratorios virtuales
+### 7.4 Misiones y desbloqueo progresivo
+
+Las misiones son etapas de aprendizaje con condiciones de cumplimiento. En las experiencias que adopten este mecanismo, el estudiante debe superar las misiones requeridas para desbloquear el acceso a los laboratorios virtuales. El sistema debe registrar el cumplimiento de cada misión y respetar las reglas de avance definidas por el autor; no debe permitir saltar etapas que sean prerrequisitos pedagógicos.
+
+### 7.5 Laboratorios virtuales y barra de progreso
+
 Espacios interactivos en los que el estudiante pueda modificar variables, experimentar, observar resultados y analizar relaciones. Deben responder a los objetivos de aprendizaje y funcionar dentro de la experiencia HTML.
 
-### 7.5 Misiones y retos
-Desafíos motivacionales, actividades progresivas, resolución de problemas y mecanismos de reconocimiento o logro que apoyen el aprendizaje, sin sustituir la intención pedagógica.
+La interfaz debe mostrar el avance de la experiencia desde el inicio hasta la finalización. La barra de progreso debe reflejar etapas realmente completadas, no solo tiempo transcurrido o navegación por pantallas. El estado de desbloqueo de laboratorios y misiones debe mantenerse coherente con el avance guardado.
 
-### 7.6 Evaluación final
-Evaluación de salida relacionada con los mismos objetivos, competencias o dimensiones consideradas en el diagnóstico, de modo que la comparación sea interpretable.
+### 7.6 Persistencia y continuidad local
 
-### 7.7 Informe y retroalimentación
-La experiencia debe poder producir una síntesis de resultados que contemple:
+El avance de la experiencia debe guardarse localmente en el mismo dispositivo y navegador utilizado por el estudiante. Si sale y vuelve a ingresar desde ese mismo entorno, debe poder continuar desde el punto en que quedó, conservando diagnóstico, misiones superadas, laboratorios desbloqueados, progreso y demás datos necesarios.
 
-- Comparación entre diagnóstico y evaluación final.
-- Aprendizajes demostrados y avances observados.
-- Dificultades o aspectos por fortalecer.
-- Retroalimentación y recomendaciones.
-- Visualización de resultados, incluido un gráfico de radar cuando las dimensiones evaluadas lo permitan.
+La experiencia debe gestionar con cuidado los cambios de versión del paquete y la integridad del estado guardado. También debe informar de manera comprensible cuando los datos solo están guardados en el dispositivo y todavía no se han sincronizado con TELLUS Learning. La recuperación en otro dispositivo, navegador o después de borrar los datos locales no se debe prometer sin una estrategia de sincronización o copia de seguridad.
 
-El radar debe utilizar dimensiones y resultados reales de la evaluación. No se deben inventar puntuaciones ni presentar como medido aquello que no se evaluó. La comparación describe progreso observado; por sí sola no demuestra causalidad.
+### 7.7 Reto o evaluación final
+
+Al completar la secuencia requerida, el estudiante realiza un reto final o evaluación de salida. Debe medir dimensiones comparables con el diagnóstico inicial para permitir el análisis antes-después. La experiencia puede establecer criterios de logro y finalización propios, documentados en sus metadatos pedagógicos.
+
+### 7.8 Informe PDF y retroalimentación diferenciada
+
+Al finalizar, la experiencia debe generar un informe PDF estructurado que documente el proceso y sus resultados. Como mínimo debe presentar:
+
+- Identificación académica mínima del estudiante y referencia de la experiencia.
+- Resultado del diagnóstico inicial.
+- Cumplimiento de las misiones y condiciones de desbloqueo alcanzadas.
+- Progreso registrado durante la experiencia y estado de los laboratorios.
+- Resultado del reto o evaluación final.
+- Comparación antes-después en las dimensiones que efectivamente se midieron.
+- Diagrama de radar con los componentes específicos evaluados, utilizando la denominación y estructura del referente ICFES que corresponda a esa experiencia.
+- Retroalimentación particular y diferenciada según fortalezas, dificultades y resultados observados.
+- Recomendaciones concretas para continuar el aprendizaje.
+
+El radar no debe usar componentes genéricos si la experiencia declara componentes específicos. Las dimensiones del diagnóstico y de la evaluación final deben ser comparables y estar documentadas. No se deben inventar puntuaciones ni presentar como medido aquello que no se evaluó. La comparación describe progreso observado; por sí sola no demuestra causalidad.
+
+El PDF es una evidencia del proceso completo, no solamente un comprobante de que el estudiante ingresó o terminó la actividad.
 
 ## 8. Inclusión, DUA y PIAR
 
-Las experiencias deben considerar el Diseño Universal para el Aprendizaje (DUA) desde su diseño y contemplar los ajustes razonables que correspondan a estudiantes con Plan Individual de Ajustes Razonables (PIAR).
+Las experiencias deben considerar el Diseño Universal para el Aprendizaje (DUA) desde su diseño y contemplar los ajustes razonables que correspondan a estudiantes con Plan Individual de Ajustes Razonables (PIAR). Aunque las experiencias desarrolladas hasta ahora no hayan implementado todavía esta adaptación, el módulo debe incorporarla como requisito de diseño y evolución; no debe quedar como una nota opcional para una etapa indefinida.
 
 Se deben prever alternativas de acceso y participación en:
 
@@ -203,7 +223,8 @@ La integración debe diseñarse como un contrato explícito entre ambos módulos
 - Qué contexto académico puede enviar al iniciar la experiencia y con qué permisos.
 - Cómo se identifica de forma segura la sesión o intento del estudiante.
 - Qué estructura común tendrán los resultados: objetivos o dimensiones evaluadas, puntuaciones, respuestas o indicadores pertinentes, fechas, estado y metadatos necesarios.
-- Cómo se devuelve y almacena la evidencia, incluyendo archivos PDF cuando sean pertinentes.
+- Cómo se devuelve y almacena la evidencia completa, incluido el PDF estructurado con diagnóstico, misiones, progreso, laboratorios, evaluación final, comparación antes-después, radar ICFES y retroalimentación diferenciada.
+- Cómo se conserva el estado local de la experiencia y cómo se sincronizan con el SGA los resultados y evidencias, sin perder avances cuando hay desconexiones.
 - Cómo se gestionan reintentos, interrupciones, duplicados, errores de conexión y experiencias offline.
 - Cómo se preserva la trazabilidad entre estudiante, actividad del SGA, versión de experiencia e intento realizado.
 
@@ -249,6 +270,10 @@ La primera versión se considerará aceptable cuando:
 10. Muestre en el catálogo únicamente las experiencias autorizadas para publicación.
 11. Mantenga responsabilidades diferenciadas y una integración de datos definida entre Experiencias de Aprendizaje y TELLUS Learning (SGA), sin duplicar funciones ni acoplar sus modelos internos.
 12. Considere accesibilidad, DUA y ajustes PIAR con privacidad adecuada.
+13. Mantenga el avance local y permita reanudar la experiencia en el mismo dispositivo y navegador.
+14. Respete los prerrequisitos de misiones para desbloquear laboratorios y refleje el avance real en la barra de progreso.
+15. Genere un PDF final con el proceso completo, resultados comparables antes-después, radar de componentes ICFES definidos y retroalimentación diferenciada.
+16. Entregue a TELLUS Learning los resultados estructurados y la evidencia final, con trazabilidad del estudiante, experiencia, versión e intento.
 
 ## 13. Plan de trabajo
 
