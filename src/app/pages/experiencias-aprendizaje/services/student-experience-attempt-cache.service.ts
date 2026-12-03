@@ -22,20 +22,55 @@ export class StudentExperienceAttemptCacheService {
   }
 
   async read(studentId: string, experienceId: string, attemptId: string): Promise<StudentExperienceAttemptWithId | null> {
+    const key = this.buildKey(studentId, experienceId, attemptId);
     const record = await this.database.get<{
       key: string; studentId: string; experienceId: string; attemptId: string; payload: unknown;
-    }>('attempts', this.buildKey(studentId, experienceId, attemptId));
-    if (!record || record.studentId !== studentId || record.experienceId !== experienceId) return null;
-    return this.decode(record.payload) as StudentExperienceAttemptWithId;
+    }>('attempts', key);
+    if (record && record.studentId === studentId && record.experienceId === experienceId) {
+      return this.decode(record.payload) as StudentExperienceAttemptWithId;
+    }
+
+    // Migración no destructiva de la caché localStorage de la versión anterior.
+    if (typeof localStorage !== 'undefined') {
+      const legacyKey = ['tellus.experience-attempt.v1', studentId, experienceId, attemptId]
+        .map((part, index) => index === 0 ? part : encodeURIComponent(part)).join('.');
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) {
+        const attempt = this.decode(JSON.parse(legacy)) as StudentExperienceAttemptWithId;
+        if (attempt.studentId === studentId && attempt.experienceId === experienceId) {
+          await this.save(attempt);
+          return attempt;
+        }
+      }
+    }
+    return null;
   }
 
   async listByExperience(studentId: string, experienceId: string): Promise<StudentExperienceAttemptWithId[]> {
     const records = await this.database.getAllByStudent<{
       key: string; studentId: string; experienceId: string; payload: unknown;
     }>('attempts', studentId);
-    return records
+    const attempts = records
       .filter((record) => record.studentId === studentId && record.experienceId === experienceId)
       .map((record) => this.decode(record.payload) as StudentExperienceAttemptWithId);
+
+    // Copia datos antiguos sin borrar el origen hasta verificar su lectura.
+    if (typeof localStorage !== 'undefined') {
+      const prefix = `tellus.experience-attempt.v1.${encodeURIComponent(studentId)}.${encodeURIComponent(experienceId)}.`;
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith(prefix)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const attempt = this.decode(JSON.parse(raw)) as StudentExperienceAttemptWithId;
+        if (attempt.studentId === studentId && attempt.experienceId === experienceId &&
+            !attempts.some((item) => item.attemptId === attempt.attemptId)) {
+          await this.save(attempt);
+          attempts.push(attempt);
+        }
+      }
+    }
+    return attempts;
   }
 
   async remove(studentId: string, experienceId: string, attemptId: string): Promise<void> {
