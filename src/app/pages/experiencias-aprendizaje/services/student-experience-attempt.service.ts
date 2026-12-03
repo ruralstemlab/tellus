@@ -66,7 +66,7 @@ export class StudentExperienceAttemptService {
       return await this.persistCreate(studentId, attemptId, input);
     } catch (error) {
       if (!this.isConnectivityError(error)) throw error;
-      const operation = await this.queue.enqueueCreate(studentId, input);
+      const operation = await this.queue.enqueueCreate(studentId, input, attemptId);
       const now = Timestamp.now();
       const draft: StudentExperienceAttemptWithId = {
         studentId, experienceId: input.experienceId.trim(), packageVersion: input.packageVersion.trim(),
