@@ -231,7 +231,8 @@ export class StudentExperienceAttemptService {
 
     const result = { ...data, attemptId: snapshot.id };
     await this.cache.save(result);
-    return result;
+    const queued = await this.queue.list(studentId);
+    return this.applyPendingUpdates(result, queued);
   }
 
   async listByExperience(experienceId: string): Promise<StudentExperienceAttemptWithId[]> {
@@ -282,7 +283,9 @@ export class StudentExperienceAttemptService {
         byId.set(operation.attemptId, this.buildLocalDraft(operation));
       }
     });
-    return [...byId.values()].sort((a, b) => b.startedAt.toMillis() - a.startedAt.toMillis());
+    const merged = [...byId.values()].map((attempt) => this.applyPendingUpdates(attempt, queued));
+    return (await Promise.all(merged))
+      .sort((a, b) => b.startedAt.toMillis() - a.startedAt.toMillis());
   }
 
   async update(
@@ -307,6 +310,29 @@ export class StudentExperienceAttemptService {
       if (!cached) throw new Error('No existe un expediente local para conservar la actualización offline.');
       return cached;
     }
+  }
+
+  private applyPendingUpdates(
+    attempt: StudentExperienceAttemptWithId,
+    operations: AttemptQueueOperation[]
+  ): StudentExperienceAttemptWithId {
+    return operations
+      .filter((operation): operation is Extract<AttemptQueueOperation, { kind: 'update' }> =>
+        operation.kind === 'update' &&
+        operation.status !== 'synced' &&
+        operation.studentId === attempt.studentId &&
+        operation.experienceId === attempt.experienceId &&
+        operation.attemptId === attempt.attemptId
+      )
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .reduce((current, operation) => ({
+        ...current,
+        ...operation.changes,
+        studentId: current.studentId,
+        experienceId: current.experienceId,
+        attemptId: current.attemptId,
+        updatedAt: Timestamp.fromMillis(operation.createdAt)
+      }), attempt);
   }
 
   private buildLocalDraft(operation: Extract<AttemptQueueOperation, { kind: 'create' }>): StudentExperienceAttemptWithId {
