@@ -87,7 +87,7 @@ export class StudentExperienceAttemptService {
   }
 
   /** Registra una actualización local para sincronizarla en orden más adelante. */
-  enqueueUpdate(
+  async enqueueUpdate(
     experienceId: string,
     attemptId: string,
     changes: UpdateStudentExperienceAttemptInput
@@ -174,7 +174,7 @@ export class StudentExperienceAttemptService {
       snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
     } catch (error) {
       const code = (error as { code?: string }).code;
-      if (code === 'unavailable' || code === 'deadline-exceeded') {
+      if (code === 'unavailable' || code === 'deadline-exceeded' || (typeof navigator !== 'undefined' && !navigator.onLine)) {
         const cached = await this.cache.read(studentId, experienceId, attemptId);
         if (cached && cached.studentId === studentId && cached.experienceId === experienceId) {
           return cached;
