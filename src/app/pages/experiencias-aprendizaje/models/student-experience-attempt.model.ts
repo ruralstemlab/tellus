@@ -144,6 +144,8 @@ export interface StudentExperienceAttempt {
 export interface StudentExperienceAttemptWithId
   extends StudentExperienceAttempt {
   attemptId: string;
+  /** Solo existe en IndexedDB hasta completar la sincronización inicial. */
+  localOnly?: boolean;
 }
 
 /**
