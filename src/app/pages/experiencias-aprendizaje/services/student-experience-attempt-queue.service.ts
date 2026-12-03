@@ -95,7 +95,11 @@ export class StudentExperienceAttemptQueueService {
       throw new Error('La cola local tiene un formato inválido y no se modificará.');
     }
 
-    return parsed as AttemptQueueOperation[];
+    const operations = parsed as AttemptQueueOperation[];
+    if (operations.some((item) => !item || item.studentId !== studentId)) {
+      throw new Error('La cola contiene operaciones de una cuenta diferente.');
+    }
+    return this.decode(operations) as AttemptQueueOperation[];
   }
 
   setStatus(
@@ -141,7 +145,42 @@ export class StudentExperienceAttemptQueueService {
 
   private write(studentId: string, operations: AttemptQueueOperation[]): void {
     this.assertBrowserStorage();
-    window.localStorage.setItem(this.key(studentId), JSON.stringify(operations));
+    window.localStorage.setItem(this.key(studentId), JSON.stringify(this.encode(operations)));
+  }
+
+  private encode(value: unknown): unknown {
+    if (value && typeof value === 'object' && 'seconds' in value && 'nanoseconds' in value) {
+      const timestamp = value as { seconds: number; nanoseconds: number };
+      return {
+        __tellusTimestamp: true,
+        seconds: timestamp.seconds,
+        nanoseconds: timestamp.nanoseconds
+      };
+    }
+    if (Array.isArray(value)) return value.map((item) => this.encode(item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, this.encode(item)])
+      );
+    }
+    return value;
+  }
+
+  private decode(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((item) => this.decode(item));
+    if (value && typeof value === 'object') {
+      if (
+        '__tellusTimestamp' in value &&
+        (value as { __tellusTimestamp: unknown }).__tellusTimestamp === true
+      ) {
+        const timestamp = value as { seconds: number; nanoseconds: number };
+        return new Date(timestamp.seconds * 1000 + timestamp.nanoseconds / 1_000_000);
+      }
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, this.decode(item)])
+      );
+    }
+    return value;
   }
 
   private key(studentId: string): string {
