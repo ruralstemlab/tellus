@@ -26,7 +26,7 @@ No se pretende construir otro LMS, MOOC ni duplicar TELLUS Learning. La priorida
 7. Una experiencia podrá clasificarse en una o varias áreas STEAM: Matemáticas, Ciencias, Ingeniería, Arte y Tecnología.
 8. El contenido interactivo principal será un paquete HTML independiente.
 9. No será obligatorio convertir cada experiencia en un MOOC, ni crear momentos, etapas o cuestionarios complejos dentro de TELLUS Learning.
-10. TELLUS Learning conserva su función de seguimiento, gestión, evaluación y análisis de evidencias. La integración de evidencias se plantea como una capacidad relacionada, no como requisito para que una experiencia pueda publicarse.
+10. **TELLUS Learning es el SGA** y debe poder utilizar las experiencias como recursos de aprendizaje dentro de sus procesos académicos. Experiencias de Aprendizaje mantiene su propio catálogo, autoría, revisión, publicación, paquetes y versiones; TELLUS Learning puede seleccionar y lanzar una experiencia, proporcionarle el contexto académico necesario y recibir los resultados y evidencias estructuradas. La integración es necesaria para el flujo académico, pero no convierte Experiencias de Aprendizaje en un Classroom ni hace que dependa de la arquitectura interna de TELLUS Learning.
 11. Biblioteca Viva conserva su función de vitrina pública de producciones estudiantiles. Una evidencia académica no se publica automáticamente en Biblioteca Viva.
 
 ## 3. Participantes y permisos
@@ -179,14 +179,40 @@ La propuesta técnica inicial es recibir un archivo ZIP, validarlo y alojarlo co
 
 No se debe almacenar indiscriminadamente el código HTML completo en documentos de Firestore. Deben estudiarse tamaño, seguridad, versionado, validación de archivos y aislamiento de ejecución antes de implementar.
 
-## 10. Relación con TELLUS Learning y Biblioteca Viva
+## 10. Integración con TELLUS Learning (SGA) y Biblioteca Viva
 
-### TELLUS Learning
-Puede recibir evidencias generadas por la experiencia (por ejemplo, un PDF estructurado) para registrar entregas, analizar resultados y ofrecer seguimiento o retroalimentación. La integración debe aprovechar los modelos y servicios existentes, evitando duplicar experiencias, actividades, entregas, evaluaciones y progreso.
+### 10.1 Responsabilidades de Experiencias de Aprendizaje
 
-El PDF es una posible evidencia académica, no necesariamente el único formato válido para todas las áreas STEAM.
+- Gestionar el catálogo de experiencias y sus áreas STEAM.
+- Administrar aportes, autoría, revisión, aprobación, publicación y versionado.
+- Alojar y ejecutar de forma segura los paquetes interactivos.
+- Definir qué datos de entrada requiere cada experiencia y qué resultados puede devolver.
+- Producir resultados y evidencias en formatos estructurados y, cuando corresponda, documentos descargables.
 
-### Biblioteca Viva
+### 10.2 Responsabilidades de TELLUS Learning
+
+TELLUS Learning es el Sistema de Gestión del Aprendizaje (SGA). Desde allí, el docente podrá seleccionar una experiencia publicada e incorporarla a un proceso académico. TELLUS Learning será responsable de la asignación y del seguimiento académico: grupos, estudiantes, actividades, plazos, registro de participación, evaluación y reportes.
+
+Al iniciar una experiencia desde el SGA, podrá entregarle un contexto mínimo y autorizado, por ejemplo identificadores de estudiante y actividad, grupo, grado, asignatura y periodo. Al finalizar, la experiencia deberá poder devolver resultados estructurados, estado de realización y evidencias asociadas para que TELLUS Learning los registre y utilice en el seguimiento académico.
+
+### 10.3 Contrato de integración
+
+La integración debe diseñarse como un contrato explícito entre ambos módulos, independiente de sus modelos internos. Antes de programar se deben definir:
+
+- Cómo TELLUS Learning identifica y referencia una experiencia publicada y una versión concreta.
+- Qué contexto académico puede enviar al iniciar la experiencia y con qué permisos.
+- Cómo se identifica de forma segura la sesión o intento del estudiante.
+- Qué estructura común tendrán los resultados: objetivos o dimensiones evaluadas, puntuaciones, respuestas o indicadores pertinentes, fechas, estado y metadatos necesarios.
+- Cómo se devuelve y almacena la evidencia, incluyendo archivos PDF cuando sean pertinentes.
+- Cómo se gestionan reintentos, interrupciones, duplicados, errores de conexión y experiencias offline.
+- Cómo se preserva la trazabilidad entre estudiante, actividad del SGA, versión de experiencia e intento realizado.
+
+La experiencia no debe escribir directamente en las colecciones internas de TELLUS Learning ni depender de sus servicios privados. La comunicación debe pasar por una interfaz o mecanismo acordado, con autenticación, autorización y validación. Tampoco se deben duplicar en Experiencias de Aprendizaje las funciones generales del SGA.
+
+El PDF es una posible evidencia académica, no necesariamente el único formato válido para todas las áreas STEAM. La evidencia y los resultados estructurados deben poder consumirse por TELLUS Learning sin obligar a que todos los aprendizajes se reduzcan a un PDF.
+
+### 10.4 Biblioteca Viva
+
 Permanece sin cambios. Una producción estudiantil podrá proponerse para publicación allí cuando sea pertinente y haya pasado por la validación correspondiente. No se publican automáticamente informes, resultados individuales ni datos del estudiante.
 
 ## 11. Preservación visual: requisito no negociable
@@ -221,17 +247,18 @@ La primera versión se considerará aceptable cuando:
 8. Permita devolver con observaciones y recibir versiones corregidas.
 9. Conserve historial de versiones y decisiones.
 10. Muestre en el catálogo únicamente las experiencias autorizadas para publicación.
-11. Mantenga separadas las responsabilidades de Experiencias, TELLUS Learning y Biblioteca Viva.
+11. Mantenga responsabilidades diferenciadas y una integración de datos definida entre Experiencias de Aprendizaje y TELLUS Learning (SGA), sin duplicar funciones ni acoplar sus modelos internos.
 12. Considere accesibilidad, DUA y ajustes PIAR con privacidad adecuada.
 
 ## 13. Plan de trabajo
 
 1. Auditar los archivos actuales de Laboratorios, sus rutas, componentes, estilos y activos visuales.
 2. Auditar los modelos, servicios, reglas de Firestore y almacenamiento existentes para reutilizar lo que corresponda.
-3. Definir el modelo de datos mínimo y el flujo de carga, revisión, versionado y publicación.
-4. Implementar en una rama independiente, sin modificar `main`.
-5. Probar localmente y verificar expresamente que el diseño visual se conserva.
-6. Presentar los cambios mediante Pull Request para revisión antes de integrar.
+3. Definir el contrato de integración con TELLUS Learning (SGA): contexto de lanzamiento, identificación de intentos, resultados, evidencias, seguridad y sincronización.
+4. Definir el modelo de datos propio de Experiencias de Aprendizaje y el flujo de carga, revisión, versionado y publicación.
+5. Implementar en una rama independiente, sin modificar `main`.
+6. Probar localmente y verificar expresamente que el diseño visual se conserva.
+7. Presentar los cambios mediante Pull Request para revisión antes de integrar.
 
 ---
 
