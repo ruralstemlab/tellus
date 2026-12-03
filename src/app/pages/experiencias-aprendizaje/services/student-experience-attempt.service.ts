@@ -9,7 +9,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   Timestamp,
   where
 } from 'firebase/firestore';
@@ -103,10 +102,25 @@ export class StudentExperienceAttemptService {
     attemptId: string
   ): Promise<StudentExperienceAttemptWithId | null> {
     const studentId = this.requireAuthenticatedUid();
-    const cached = this.cache.read(studentId, experienceId, attemptId);
+    let snapshot;
+    try {
+      snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'unavailable' || code === 'deadline-exceeded') {
+        const cached = this.cache.read(studentId, experienceId, attemptId);
+        if (
+          cached &&
+          cached.studentId === studentId &&
+          cached.experienceId === experienceId
+        ) {
+          return cached;
+        }
+      }
+      throw error;
+    }
 
-    const snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
-    if (!snapshot.exists()) return cached;
+    if (!snapshot.exists()) return null;
 
     const data = snapshot.data() as StudentExperienceAttempt;
     if (
@@ -210,6 +224,6 @@ export class StudentExperienceAttemptService {
 
   private safeDocumentId(value: string): string {
     // Un ID determinista y válido para el documento contador.
-    return encodeURIComponent(value.trim()).replaceAll('%', '_');
+    return encodeURIComponent(value.trim());
   }
 }
