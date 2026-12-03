@@ -34,7 +34,17 @@ export class StudentExperienceAttemptService {
   constructor(
     private readonly cache: StudentExperienceAttemptCacheService,
     private readonly queue: StudentExperienceAttemptQueueService
-  ) {}
+  ) {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        if (auth.currentUser) {
+          void this.flushPendingQueue().catch((error: unknown) => {
+            console.error('No fue posible sincronizar la cola de experiencias:', error);
+          });
+        }
+      });
+    }
+  }
 
   /** Crea un intento online con ID estable para permitir reintentos idempotentes. */
   async create(
@@ -67,7 +77,16 @@ export class StudentExperienceAttemptService {
     if (!experienceId.trim() || !attemptId.trim()) {
       throw new Error('La experiencia y el intento son obligatorios.');
     }
-    return this.queue.enqueueUpdate(studentId, experienceId, attemptId, changes);
+    const operation = this.queue.enqueueUpdate(studentId, experienceId, attemptId, changes);
+    const cached = this.cache.read(studentId, experienceId, attemptId);
+    if (cached) {
+      this.cache.save({
+        ...cached,
+        ...changes,
+        updatedAt: Timestamp.now()
+      });
+    }
+    return operation;
   }
 
   /** Devuelve la cola de la cuenta actualmente autenticada. */
@@ -196,10 +215,12 @@ export class StudentExperienceAttemptService {
     }
 
     if (operation.kind === 'create') {
+      this.validateCreateInput(operation.input);
       await this.persistCreate(expectedUid, operation.attemptId, operation.input);
       return;
     }
 
+    this.validateUpdateInput(operation.changes);
     await this.persistUpdate(
       expectedUid,
       operation.experienceId,
