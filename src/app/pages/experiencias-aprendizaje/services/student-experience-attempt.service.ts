@@ -21,25 +21,199 @@ import {
   UpdateStudentExperienceAttemptInput
 } from '../models';
 import { StudentExperienceAttemptCacheService } from './student-experience-attempt-cache.service';
+import {
+  AttemptQueueOperation,
+  StudentExperienceAttemptQueueService
+} from './student-experience-attempt-queue.service';
 
 const ATTEMPTS_COLLECTION = 'experienceAttempts';
 const COUNTERS_COLLECTION = 'experienceAttemptCounters';
 
 @Injectable({ providedIn: 'root' })
 export class StudentExperienceAttemptService {
-  constructor(private readonly cache: StudentExperienceAttemptCacheService) {}
+  constructor(
+    private readonly cache: StudentExperienceAttemptCacheService,
+    private readonly queue: StudentExperienceAttemptQueueService
+  ) {}
 
-  /**
-   * Crea un intento con número secuencial asignado dentro de una transacción.
-   * La identidad nunca se recibe del formulario: procede de Firebase Auth.
-   */
+  /** Crea un intento online con ID estable para permitir reintentos idempotentes. */
   async create(
     input: CreateStudentExperienceAttemptInput
   ): Promise<StudentExperienceAttemptWithId> {
     const studentId = this.requireAuthenticatedUid();
     this.validateCreateInput(input);
+    const attemptId = doc(collection(db, ATTEMPTS_COLLECTION)).id;
+    return this.persistCreate(studentId, attemptId, input);
+  }
 
-    const attemptRef = doc(collection(db, ATTEMPTS_COLLECTION));
+  /**
+   * Registra una creación local sin conexión. El attemptId queda reservado
+   * localmente y se conserva al sincronizar; attemptNumber se asigna en Firestore.
+   */
+  enqueueCreate(input: CreateStudentExperienceAttemptInput): AttemptQueueOperation {
+    const studentId = this.requireAuthenticatedUid();
+    this.validateCreateInput(input);
+    return this.queue.enqueueCreate(studentId, input);
+  }
+
+  /** Registra una actualización local para sincronizarla en orden más adelante. */
+  enqueueUpdate(
+    experienceId: string,
+    attemptId: string,
+    changes: UpdateStudentExperienceAttemptInput
+  ): AttemptQueueOperation {
+    const studentId = this.requireAuthenticatedUid();
+    this.validateUpdateInput(changes);
+    if (!experienceId.trim() || !attemptId.trim()) {
+      throw new Error('La experiencia y el intento son obligatorios.');
+    }
+    return this.queue.enqueueUpdate(studentId, experienceId, attemptId, changes);
+  }
+
+  /** Devuelve la cola de la cuenta actualmente autenticada. */
+  getQueue(): AttemptQueueOperation[] {
+    return this.queue.list(this.requireAuthenticatedUid());
+  }
+
+  /** Convierte operaciones con error en pendientes para permitir un nuevo intento. */
+  retryFailedQueueOperations(): number {
+    return this.queue.retryErrors(this.requireAuthenticatedUid());
+  }
+
+  /**
+   * Sincroniza secuencialmente las operaciones pendientes de la cuenta actual.
+   * No elimina registros: los marca como synced para conservar trazabilidad.
+   */
+  async flushPendingQueue(): Promise<{ synced: number; failed: number; remaining: number }> {
+    const studentId = this.requireAuthenticatedUid();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return {
+        synced: 0,
+        failed: 0,
+        remaining: this.queue.list(studentId).filter((item) => item.status !== 'synced').length
+      };
+    }
+
+    let synced = 0;
+    let failed = 0;
+    const pending = this.queue.list(studentId)
+      .filter((item) => item.status === 'pending')
+      .sort((a, b) => a.createdAt - b.createdAt);
+
+    for (const operation of pending) {
+      // Impide continuar si durante la sincronización se cambió la cuenta.
+      if (this.requireAuthenticatedUid() !== studentId) {
+        throw new Error('La cuenta cambió durante la sincronización. Se detuvo la cola.');
+      }
+
+      try {
+        await this.applyQueuedOperation(operation, studentId);
+        this.queue.setStatus(studentId, operation.operationId, 'synced');
+        synced++;
+      } catch (error) {
+        const message = this.errorMessage(error);
+        this.queue.setStatus(studentId, operation.operationId, 'error', message);
+        failed++;
+        // Mantener el orden: no aplicar operaciones posteriores sobre una anterior fallida.
+        break;
+      }
+    }
+
+    const remaining = this.queue.list(studentId)
+      .filter((item) => item.status !== 'synced').length;
+    return { synced, failed, remaining };
+  }
+
+  /** Lee desde Firestore; solo usa caché propia si la lectura falla por conectividad. */
+  async get(
+    experienceId: string,
+    attemptId: string
+  ): Promise<StudentExperienceAttemptWithId | null> {
+    const studentId = this.requireAuthenticatedUid();
+    let snapshot: Awaited<ReturnType<typeof getDoc>>;
+    try {
+      snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'unavailable' || code === 'deadline-exceeded') {
+        const cached = this.cache.read(studentId, experienceId, attemptId);
+        if (cached && cached.studentId === studentId && cached.experienceId === experienceId) {
+          return cached;
+        }
+      }
+      throw error;
+    }
+
+    if (!snapshot.exists()) return null;
+    const data = snapshot.data() as StudentExperienceAttempt;
+    if (data.studentId !== studentId || data.experienceId !== experienceId) {
+      throw new Error('El intento solicitado no pertenece a la cuenta autenticada.');
+    }
+
+    const result = { ...data, attemptId: snapshot.id };
+    this.cache.save(result);
+    return result;
+  }
+
+  async listByExperience(experienceId: string): Promise<StudentExperienceAttemptWithId[]> {
+    const studentId = this.requireAuthenticatedUid();
+    if (!experienceId.trim()) throw new Error('La experiencia es obligatoria.');
+
+    const attemptsQuery = query(
+      collection(db, ATTEMPTS_COLLECTION),
+      where('studentId', '==', studentId),
+      where('experienceId', '==', experienceId),
+      orderBy('startedAt', 'desc'),
+      limit(100)
+    );
+
+    const snapshot = await getDocs(attemptsQuery);
+    const attempts = snapshot.docs.map((item) => ({
+      ...(item.data() as StudentExperienceAttempt),
+      attemptId: item.id
+    }));
+
+    attempts.forEach((attempt) => this.cache.save(attempt));
+    return attempts;
+  }
+
+  async update(
+    experienceId: string,
+    attemptId: string,
+    changes: UpdateStudentExperienceAttemptInput
+  ): Promise<StudentExperienceAttemptWithId> {
+    const studentId = this.requireAuthenticatedUid();
+    this.validateUpdateInput(changes);
+    return this.persistUpdate(studentId, experienceId, attemptId, changes);
+  }
+
+  private async applyQueuedOperation(
+    operation: AttemptQueueOperation,
+    expectedUid: string
+  ): Promise<void> {
+    if (operation.studentId !== expectedUid) {
+      throw new Error('La operación pertenece a otra cuenta.');
+    }
+
+    if (operation.kind === 'create') {
+      await this.persistCreate(expectedUid, operation.attemptId, operation.input);
+      return;
+    }
+
+    await this.persistUpdate(
+      expectedUid,
+      operation.experienceId,
+      operation.attemptId,
+      operation.changes
+    );
+  }
+
+  private async persistCreate(
+    studentId: string,
+    attemptId: string,
+    input: CreateStudentExperienceAttemptInput
+  ): Promise<StudentExperienceAttemptWithId> {
+    const attemptRef = doc(db, ATTEMPTS_COLLECTION, attemptId);
     const counterRef = doc(
       db,
       'users',
@@ -49,18 +223,25 @@ export class StudentExperienceAttemptService {
     );
 
     const created = await runTransaction(db, async (transaction) => {
+      const existing = await transaction.get(attemptRef);
+      if (existing.exists()) {
+        const data = existing.data() as StudentExperienceAttempt;
+        if (data.studentId !== studentId || data.experienceId !== input.experienceId.trim()) {
+          throw new Error('El ID reservado ya pertenece a otro expediente.');
+        }
+        return { ...data, attemptId };
+      }
+
       const counterSnapshot = await transaction.get(counterRef);
       const previous = counterSnapshot.exists()
         ? Number(counterSnapshot.data()['lastAttemptNumber'] ?? 0)
         : 0;
-
       if (!Number.isSafeInteger(previous) || previous < 0) {
         throw new Error('El contador de intentos tiene un valor inválido.');
       }
 
       const attemptNumber = previous + 1;
       const now = Timestamp.now();
-
       const attempt: StudentExperienceAttempt = {
         studentId,
         experienceId: input.experienceId.trim(),
@@ -88,132 +269,33 @@ export class StudentExperienceAttemptService {
         updatedAt: serverTimestamp()
       });
       transaction.set(attemptRef, attempt);
-
-      return { ...attempt, attemptId: attemptRef.id };
+      return { ...attempt, attemptId };
     });
 
     this.cache.save(created);
     return created;
   }
 
-  /** Lee un intento únicamente dentro del ámbito del usuario autenticado. */
-  async get(
-    experienceId: string,
-    attemptId: string
-  ): Promise<StudentExperienceAttemptWithId | null> {
-    const studentId = this.requireAuthenticatedUid();
-    let snapshot: Awaited<ReturnType<typeof getDoc>>;
-    try {
-      snapshot = await getDoc(doc(db, ATTEMPTS_COLLECTION, attemptId));
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code === 'unavailable' || code === 'deadline-exceeded') {
-        const cached = this.cache.read(studentId, experienceId, attemptId);
-        if (
-          cached &&
-          cached.studentId === studentId &&
-          cached.experienceId === experienceId
-        ) {
-          return cached;
-        }
-      }
-      throw error;
-    }
-
-    if (!snapshot.exists()) return null;
-
-    const data = snapshot.data() as StudentExperienceAttempt;
-    if (
-      data.studentId !== studentId ||
-      data.experienceId !== experienceId
-    ) {
-      throw new Error('El intento solicitado no pertenece a la cuenta autenticada.');
-    }
-
-    const result = { ...data, attemptId: snapshot.id };
-    this.cache.save(result);
-    return result;
-  }
-
-  /** Lista intentos del estudiante autenticado para una experiencia concreta. */
-  async listByExperience(
-    experienceId: string
-  ): Promise<StudentExperienceAttemptWithId[]> {
-    const studentId = this.requireAuthenticatedUid();
-    if (!experienceId.trim()) throw new Error('La experiencia es obligatoria.');
-
-    const attemptsQuery = query(
-      collection(db, ATTEMPTS_COLLECTION),
-      where('studentId', '==', studentId),
-      where('experienceId', '==', experienceId),
-      orderBy('startedAt', 'desc'),
-      limit(100)
-    );
-
-    const snapshot = await getDocs(attemptsQuery);
-    const attempts = snapshot.docs.map((item) => ({
-      ...(item.data() as StudentExperienceAttempt),
-      attemptId: item.id
-    }));
-
-    attempts.forEach((attempt) => this.cache.save(attempt));
-    return attempts;
-  }
-
-  /**
-   * Actualiza únicamente campos pedagógicos mutables. La propiedad studentId,
-   * experienceId, packageVersion y attemptNumber nunca se aceptan aquí.
-   */
-  async update(
+  private async persistUpdate(
+    studentId: string,
     experienceId: string,
     attemptId: string,
     changes: UpdateStudentExperienceAttemptInput
   ): Promise<StudentExperienceAttemptWithId> {
-    const studentId = this.requireAuthenticatedUid();
-    this.validateUpdateInput(changes);
-
     const attemptRef = doc(db, ATTEMPTS_COLLECTION, attemptId);
-
     const updated = await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(attemptRef);
       if (!snapshot.exists()) throw new Error('El intento no existe.');
 
       const current = snapshot.data() as StudentExperienceAttempt;
-      if (
-        current.studentId !== studentId ||
-        current.experienceId !== experienceId
-      ) {
+      if (current.studentId !== studentId || current.experienceId !== experienceId) {
         throw new Error('No tienes autorización para modificar este intento.');
       }
 
-      const allowedFields = [
-        'status',
-        'diagnostic',
-        'missions',
-        'laboratories',
-        'finalAssessment',
-        'progress',
-        'evidences',
-        'completedAt',
-        'submittedAt'
-      ] as const;
-      const safeChanges = Object.fromEntries(
-        Object.entries(changes).filter(([key]) =>
-          (allowedFields as readonly string[]).includes(key)
-        )
-      );
-      if (Object.keys(safeChanges).length !== Object.keys(changes).length) {
-        throw new Error('La actualización contiene campos no permitidos.');
-      }
-
+      const safeChanges = { ...changes };
       const updatePayload = { ...safeChanges, updatedAt: Timestamp.now() };
       transaction.set(attemptRef, updatePayload, { merge: true });
-
-      return {
-        ...current,
-        ...updatePayload,
-        attemptId
-      };
+      return { ...current, ...updatePayload, attemptId };
     });
 
     this.cache.save(updated);
@@ -222,9 +304,7 @@ export class StudentExperienceAttemptService {
 
   private requireAuthenticatedUid(): string {
     const uid = auth.currentUser?.uid;
-    if (!uid) {
-      throw new Error('Debes iniciar sesión antes de acceder a tus experiencias.');
-    }
+    if (!uid) throw new Error('Debes iniciar sesión antes de acceder a tus experiencias.');
     return uid;
   }
 
@@ -238,15 +318,8 @@ export class StudentExperienceAttemptService {
       throw new Error('Debes proporcionar al menos un campo para actualizar.');
     }
     const allowedFields = new Set([
-      'status',
-      'diagnostic',
-      'missions',
-      'laboratories',
-      'finalAssessment',
-      'progress',
-      'evidences',
-      'completedAt',
-      'submittedAt'
+      'status', 'diagnostic', 'missions', 'laboratories', 'finalAssessment',
+      'progress', 'evidences', 'completedAt', 'submittedAt'
     ]);
     if (Object.keys(changes).some((key) => !allowedFields.has(key))) {
       throw new Error('La actualización contiene campos no permitidos.');
@@ -254,7 +327,11 @@ export class StudentExperienceAttemptService {
   }
 
   private safeDocumentId(value: string): string {
-    // Un ID determinista y válido para el documento contador.
     return encodeURIComponent(value.trim());
+  }
+
+  private errorMessage(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    return 'Error desconocido al sincronizar la operación.';
   }
 }
