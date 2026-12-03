@@ -56,9 +56,13 @@ export class StudentExperienceAttemptService {
     const studentId = this.requireAuthenticatedUid();
     this.validateCreateInput(input);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const operation = await this.enqueueCreate(input);
-      const draft = await this.cache.read(studentId, input.experienceId.trim(), operation.attemptId);
-      if (!draft) throw new Error('El borrador offline no pudo recuperarse desde IndexedDB.');
+      const operation = await this.queue.enqueueCreate(studentId, input);
+      const draft = await this.cache.read(studentId, input.experienceId.trim(), operation.attemptId)
+        ?? this.buildLocalDraft(operation);
+      // La cola es la fuente durable de recuperación si el guardado de caché falla por cuota.
+      try { await this.cache.save(draft); } catch (error) {
+        console.warn('El intento quedó protegido en la cola, pero no pudo duplicarse en la caché local:', error);
+      }
       return draft;
     }
     const attemptId = doc(collection(db, ATTEMPTS_COLLECTION)).id;
@@ -67,17 +71,10 @@ export class StudentExperienceAttemptService {
     } catch (error) {
       if (!this.isConnectivityError(error)) throw error;
       const operation = await this.queue.enqueueCreate(studentId, input, attemptId);
-      const now = Timestamp.now();
-      const draft: StudentExperienceAttemptWithId = {
-        studentId, experienceId: input.experienceId.trim(), packageVersion: input.packageVersion.trim(),
-        attemptNumber: 0, status: 'in_progress',
-        ...(input.academicContext ? { academicContext: input.academicContext } : {}),
-        missions: [], laboratories: [],
-        progress: { completedMissions: 0, totalMissions: 0, completedLaboratories: 0, totalLaboratories: 0, percentage: 0 },
-        evidences: [], startedAt: now, updatedAt: now, schemaVersion: 1,
-        attemptId: operation.attemptId, localOnly: true
-      };
-      await this.cache.save(draft);
+      const draft = this.buildLocalDraft(operation);
+      try { await this.cache.save(draft); } catch (cacheError) {
+        console.warn('La creación permanece en la cola offline; falló la copia de caché:', cacheError);
+      }
       return draft;
     }
   }
@@ -108,7 +105,10 @@ export class StudentExperienceAttemptService {
       attemptId: operation.attemptId,
       localOnly: true
     };
-    await this.cache.save(draft);
+    try { await this.cache.save(draft); } catch (error) {
+      // La operación ya quedó persistida en la cola y se puede reconstruir al consultar.
+      console.warn('La creación quedó en cola, pero no pudo guardarse en la caché local:', error);
+    }
     return operation;
   }
 
@@ -161,9 +161,13 @@ export class StudentExperienceAttemptService {
 
     let synced = 0;
     let failed = 0;
-    const pending = (await this.queue.list(studentId))
-      .filter((item) => item.status === 'pending')
+    const ordered = (await this.queue.list(studentId))
+      .filter((item) => item.status !== 'synced')
       .sort((a, b) => a.createdAt - b.createdAt);
+    // No se salta una operación fallida: las posteriores pueden depender de ella.
+    const firstBlocked = ordered.findIndex((item) => item.status === 'error');
+    const pending = ordered.slice(0, firstBlocked < 0 ? ordered.length : firstBlocked)
+      .filter((item) => item.status === 'pending');
 
     for (const operation of pending) {
       // Impide continuar si durante la sincronización se cambió la cuenta.
@@ -209,7 +213,17 @@ export class StudentExperienceAttemptService {
       throw error;
     }
 
-    if (!snapshot.exists()) return this.cache.read(studentId, experienceId, attemptId);
+    if (!snapshot.exists()) {
+      const cached = await this.cache.read(studentId, experienceId, attemptId);
+      if (!cached) return null;
+      const queued = await this.queue.list(studentId);
+      const hasUnsentCreate = queued.some((item) =>
+        item.kind === 'create' && item.attemptId === attemptId &&
+        item.experienceId === experienceId && item.status !== 'synced'
+      );
+      // Un 404 confirmado en servidor no revive copias locales ya sincronizadas.
+      return hasUnsentCreate ? cached : null;
+    }
     const data = snapshot.data() as StudentExperienceAttempt;
     if (data.studentId !== studentId || data.experienceId !== experienceId) {
       throw new Error('El intento solicitado no pertenece a la cuenta autenticada.');
@@ -247,8 +261,27 @@ export class StudentExperienceAttemptService {
     }
 
     const local = await this.cache.listByExperience(studentId, experienceId);
+    const queued = await this.queue.list(studentId);
+    const unsentByAttempt = new Set(
+      queued.filter((item) => item.status !== 'synced' && item.experienceId === experienceId)
+        .map((item) => item.attemptId)
+    );
     const byId = new Map<string, StudentExperienceAttemptWithId>();
-    [...attempts, ...local].forEach((attempt) => byId.set(attempt.attemptId, attempt));
+    // El remoto prevalece. La caché solo lo reemplaza cuando representa cambios pendientes.
+    attempts.forEach((attempt) => byId.set(attempt.attemptId, attempt));
+    local.forEach((attempt) => {
+      if (!byId.has(attempt.attemptId) || unsentByAttempt.has(attempt.attemptId)) {
+        byId.set(attempt.attemptId, attempt);
+      }
+    });
+    // Si la caché no pudo persistir un borrador, se reconstruye desde la operación de creación.
+    queued.filter((item) =>
+      item.kind === 'create' && item.status !== 'synced' && item.experienceId === experienceId
+    ).forEach((operation) => {
+      if (!byId.has(operation.attemptId)) {
+        byId.set(operation.attemptId, this.buildLocalDraft(operation));
+      }
+    });
     return [...byId.values()].sort((a, b) => b.startedAt.toMillis() - a.startedAt.toMillis());
   }
 
@@ -274,6 +307,33 @@ export class StudentExperienceAttemptService {
       if (!cached) throw new Error('No existe un expediente local para conservar la actualización offline.');
       return cached;
     }
+  }
+
+  private buildLocalDraft(operation: Extract<AttemptQueueOperation, { kind: 'create' }>): StudentExperienceAttemptWithId {
+    const now = Timestamp.fromMillis(operation.createdAt);
+    return {
+      studentId: operation.studentId,
+      experienceId: operation.experienceId,
+      packageVersion: operation.input.packageVersion.trim(),
+      attemptNumber: 0,
+      status: 'in_progress',
+      ...(operation.input.academicContext ? { academicContext: operation.input.academicContext } : {}),
+      missions: [],
+      laboratories: [],
+      progress: {
+        completedMissions: 0,
+        totalMissions: 0,
+        completedLaboratories: 0,
+        totalLaboratories: 0,
+        percentage: 0
+      },
+      evidences: [],
+      startedAt: now,
+      updatedAt: now,
+      schemaVersion: 1,
+      attemptId: operation.attemptId,
+      localOnly: true
+    };
   }
 
   private async applyQueuedOperation(
