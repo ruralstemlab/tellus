@@ -142,6 +142,10 @@ Antes de programar la carga, ejecución e integración, revisar:
 - Modelos, servicios y reglas actuales de TELLUS Learning para definir una interfaz de integración sin acoplamiento interno.
 - Formato de intercambio de contexto, resultados y evidencias entre los módulos.
 - Persistencia local del avance por estudiante, reanudación en el mismo dispositivo y estrategia de sincronización con el SGA.
+- Transmisión de eventos y avances parciales al SGA, además del paquete de resultados y evidencia final.
+- Separación de vistas y permisos: experiencia pedagógica del estudiante frente a dashboard administrativo/estadístico del SGA.
+- Exportación Excel de datos para docentes/investigadores autorizados; no debe ser requisito ni mostrarse como tarea al estudiante.
+- Diseño del dashboard estadístico y evaluativo con filtros, agregaciones, comparaciones válidas y trazabilidad de instrumento, periodo, población y versión.
 - Representación estructurada de diagnóstico, misiones aprobadas, desbloqueo de laboratorios, progreso real, evaluación final y dimensiones del radar asociadas al referente ICFES.
 - Generación y transferencia del informe PDF como evidencia integral, además de los resultados estructurados.
 - Diseño de ajustes DUA/PIAR y tratamiento confidencial de los datos estrictamente necesarios.
