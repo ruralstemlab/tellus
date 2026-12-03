@@ -151,3 +151,95 @@ Antes de programar la carga, ejecución e integración, revisar:
 - Diseño de ajustes DUA/PIAR y tratamiento confidencial de los datos estrictamente necesarios.
 
 **Conclusión:** el módulo actual tiene una base visual que debe conservarse. Su estructura funcional es sencilla y las subpáginas por área están vacías; por eso la transformación más segura es convertir la landing STEAM en el acceso al catálogo de experiencias, conservando su diseño y evitando rediseñar componentes globales. La nueva funcionalidad será propia, pero se integrará con TELLUS Learning como SGA mediante un contrato de datos que permita aprovechar resultados y evidencias dentro del seguimiento académico.
+
+
+## 9. Auditoría técnica del punto 2: Firebase, autenticación, perfiles y TELLUS Learning
+
+**Fuente:** archivos de la rama `main` consultados el 3 de diciembre de 2026. Es una revisión estática del código y la configuración versionada; no se ejecutaron pruebas contra el proyecto Firebase desplegado ni se inspeccionaron las reglas activas desde la consola.
+
+### 9.1 Firebase y almacenamiento
+
+`src/environments/firebase.config.ts` inicializa y exporta Firebase App, Authentication (`auth`), Firestore (`db`) y Storage (`storage`). El proyecto configurado es `tellus-2d8ea`.
+
+`firebase.json` declara Firestore (base de datos, ubicación, reglas e índices), pero no declara configuración de Storage ni un archivo de reglas para ese servicio. En la raíz consultada no aparece `storage.rules`. La inicialización de Storage no demuestra que exista un flujo de carga ni permite conocer las reglas activas en Firebase Console. En el código revisado no se identificó un servicio de carga de paquetes ZIP/HTML. **Pendiente:** verificar bucket y reglas efectivamente desplegadas antes de habilitar cargas.
+
+### 9.2 Autenticación y perfiles
+
+Archivos revisados: `auth.service.ts`, `user-profile.model.ts`, `profile.service.ts`, `user.service.ts` y `admin.guard.ts`.
+
+- Firebase Authentication implementa registro con correo/contraseña, login, logout y recuperación de contraseña.
+- `AuthService` expone `user$` y `authReady$` para conocer la sesión y su restauración.
+- El perfil se guarda en `users/{uid}` en Firestore. Los roles definidos son `student`, `teacher` y `admin`.
+- `ProfileService` observa la sesión y recupera el perfil mediante `UserService`.
+- El registro acepta un rol como parámetro, incluso `admin`, pero las reglas Firestore solo permiten autocrear el perfil con rol `student` o `teacher`. El alta administrativa debe realizarse por un procedimiento privilegiado, nunca desde el formulario público.
+- La regla de actualización del perfil impide cambiar UID y rol, pero no limita expresamente los demás campos editables. El propietario podría modificar, entre otros, `active`; además, las funciones de rol no comprueban ese estado. Se recomienda restringir campos editables y reservar activación/desactivación a administración.
+- `adminGuard` permite acceso de interfaz desde `localhost` como modo de desarrollo. Es un bypass de navegación, no debe considerarse autorización de datos: las reglas de Firestore deben proteger cada operación sensible.
+
+### 9.3 Modelo y servicios actuales de TELLUS Learning
+
+La carpeta `src/app/pages/tellus-learning/` contiene modelos/servicios para `experiences`, `moments`, `stages` (legado), `activities`, `resources`, `submissions`, `evaluations`, `feedback`, estado local (`LearningState`) y progreso calculado (`Progress`).
+
+Los modelos actuales contemplan objetivos, área/asignatura, grado, estructura, enfoque, requisitos tecnológicos, momentos, actividades, intentos, evidencias tipadas, puntajes, criterios y retroalimentación. Las actividades admiten cuestionarios, preinformes, laboratorio físico, simulación, análisis de datos, evaluación y reflexión.
+
+**Lectura arquitectónica:** TELLUS Learning ya tiene estructura de experiencias, momentos y actividades, lo que explica su orientación tipo Classroom. No debemos trasladar ese constructor a Experiencias de Aprendizaje. Como el usuario ha definido TELLUS Learning como SGA, sí deben aprovecharse sus capacidades de gestión académica para asignar, recibir resultados y hacer seguimiento de experiencias interactivas externas, mediante un contrato explícito.
+
+### 9.4 Persistencia local y sincronización
+
+`learning-state.service.ts` guarda el estado en `localStorage` bajo el prefijo `tellus.learning-state.`. La clave se construye solo con `experienceId`, no incorpora `studentId`, grupo ni intento. En `LearningState`, `studentId` es opcional.
+
+El servicio guarda estados M1–M6, actualiza `updatedAt` y contempla versión de esquema. Su comentario indica que la persistencia actual es local y que Firestore sería una etapa futura. No se observa sincronización remota ni cola de eventos pendientes en ese servicio. Existe `resetAll()`, pero el `AuthService.logout()` revisado no lo invoca.
+
+**Riesgo prioritario:** en un dispositivo compartido, estudiantes distintos que usen la misma experiencia en el mismo navegador pueden recuperar el mismo estado local. Antes de conectar identidades reales, la persistencia debe aislarse por usuario/sesión e intento, y definirse qué ocurre al cerrar sesión, especialmente si quedan datos pendientes de sincronización.
+
+`localStorage` por sí solo no recupera avances en otro dispositivo/navegador ni después de borrar los datos del sitio. La sincronización y resolución de conflictos aún deben diseñarse.
+
+### 9.5 Progreso, entregas y analítica
+
+El modelo `Progress` declara que inicialmente el progreso no se persiste en Firestore y que se calcula desde momentos, actividades, entregas e interacciones. En los servicios consultados no se identificó un servicio dedicado a persistir ese modelo.
+
+Sí existen modelos y servicios CRUD para `submissions`, `evaluations` y `feedback`. Las entregas aceptan tipos de evidencia que incluyen simulación y laboratorio físico; las evaluaciones contemplan criterios y puntajes; la retroalimentación contempla visibilidad para estudiante, docente o privada.
+
+Estos componentes aportan conceptos reutilizables, pero no constituyen aún el contrato analítico que requieren las experiencias HTML. Falta normalizar eventos parciales, diagnóstico, misiones superadas, bloqueos/desbloqueos, progreso, evaluación final, dimensiones ICFES, versión de experiencia e identificador de intento.
+
+### 9.6 Reglas Firestore: observaciones
+
+Archivo revisado: `firestore.rules`.
+
+- `experiences`: lectura pública si está publicada; docentes/admin leen registros no publicados. Docentes/admin crean; el docente propietario o admin actualiza/elimina.
+- `stages` y `activities`: cualquier usuario autenticado lee; docentes/admin escriben.
+- `resources`: usuarios autenticados leen; docentes/admin crean; propietario docente/admin actualizan o eliminan.
+- `answerKeys`: solo docentes/admin leen y escriben.
+- `submissions`: estudiante lee las propias y crea en nombre propio; docentes/admin tienen acceso ampliado.
+- `evaluations`: estudiante lee las propias; docentes/admin escriben.
+- `feedback`: estudiante lee solo la retroalimentación propia con visibilidad `student`; docentes/admin escriben.
+- `progress`: estudiante lee, crea y actualiza documentos propios; docentes/admin tienen acceso ampliado.
+
+Riesgos a tratar antes de ampliar el uso:
+
+1. El estudiante puede crear/actualizar su documento `progress`; si se usa como fuente de verdad estadística, el cliente podría alterar el progreso.
+2. El estudiante puede actualizar su `submission` propia mientras ciertos campos de evaluación permanezcan intactos; falta limitar exhaustivamente campos modificables y validar relaciones con actividad/experiencia.
+3. El docente propietario puede actualizar el documento completo de `experiences`; las reglas no reservan explícitamente la transición a publicado al administrador, como exige el flujo editorial acordado para el nuevo módulo.
+4. `activities` y `stages` permiten lectura a cualquier usuario autenticado sin comprobar asignación o pertenencia a experiencia.
+5. Las funciones de rol confían en el campo `role` del perfil Firestore. Debe reforzarse la protección del perfil y la autorización de operaciones críticas.
+
+Son observaciones de las reglas versionadas en GitHub; deben validarse con Firebase Emulator y contrastarse con las reglas realmente desplegadas.
+
+### 9.7 Reutilización y separación
+
+**Reutilizable como infraestructura compartida:** Firebase App, Authentication, restauración de sesión, perfiles/roles después de reforzar controles, Firestore y Storage después de verificar reglas. Del SGA pueden aprovecharse conceptos de asignación, entregas, evaluación, retroalimentación y reportes.
+
+**No reutilizar como arquitectura interna de Experiencias de Aprendizaje:** el constructor por momentos/actividades como plantilla obligatoria, los flujos tipo Classroom, la persistencia local actual sin aislamiento por estudiante ni sincronización, y las reglas actuales de progreso como fuente suficiente de resultados estadísticos confiables.
+
+El nuevo módulo tendrá catálogo editorial, paquetes y versiones propios. El intercambio con el SGA será mediante un contrato de lanzamiento y devolución de datos, sin escritura directa del paquete HTML en las colecciones internas del SGA.
+
+### 9.8 Pendientes para cerrar el punto 2
+
+1. Verificar en Firebase Console las reglas reales de Storage y el estado del bucket.
+2. Probar reglas Firestore con Firebase Emulator o pruebas automatizadas de autorización.
+3. Revisar pantallas y flujos del SGA para distinguir lo operativo de lo que solo existe como modelo/servicio.
+4. Confirmar el comportamiento actual en dispositivos compartidos.
+5. Diseñar identidad de intento, aislamiento local y sincronización offline.
+6. Definir validación confiable de los datos que remite el paquete HTML; el navegador no debe ser la autoridad de resultados evaluativos.
+7. Definir acceso a datos individuales, agregados y exportaciones Excel por rol.
+
+**Conclusión del punto 2:** la plataforma dispone de autenticación, perfiles, Firestore, Storage inicializado y modelos/servicios amplios en TELLUS Learning. Sin embargo, no existe todavía integración completa de experiencias HTML con el SGA ni sincronización remota del estado local. Los riesgos prioritarios son la identificación del estudiante en localStorage, la validación confiable de resultados, las reglas de autorización y la ausencia de configuración versionada de Storage. Esta auditoría no modificó código funcional ni reglas.
