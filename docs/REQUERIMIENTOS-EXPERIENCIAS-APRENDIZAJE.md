@@ -140,11 +140,17 @@ Espacios interactivos en los que el estudiante pueda modificar variables, experi
 
 La interfaz debe mostrar el avance de la experiencia desde el inicio hasta la finalización. La barra de progreso debe reflejar etapas realmente completadas, no solo tiempo transcurrido o navegación por pantallas. El estado de desbloqueo de laboratorios y misiones debe mantenerse coherente con el avance guardado.
 
-### 7.6 Persistencia y continuidad local
+### 7.6 Persistencia, continuidad y aislamiento por cuenta
 
-El avance de la experiencia debe guardarse localmente en el mismo dispositivo y navegador utilizado por el estudiante. Si sale y vuelve a ingresar desde ese mismo entorno, debe poder continuar desde el punto en que quedó, conservando diagnóstico, misiones superadas, laboratorios desbloqueados, progreso y demás datos necesarios.
+Cada estudiante ingresa con su propia cuenta de TELLUS. El avance académico debe quedar asociado al UID autenticado de Firebase Authentication, a la experiencia, a la versión del paquete y a un intento individual. El nombre escrito o seleccionado en una pantalla nunca sustituye la identidad autenticada.
 
-La experiencia debe gestionar con cuidado los cambios de versión del paquete y la integridad del estado guardado. También debe informar de manera comprensible cuando los datos solo están guardados en el dispositivo y todavía no se han sincronizado con TELLUS Learning. La recuperación en otro dispositivo, navegador o después de borrar los datos locales no se debe prometer sin una estrategia de sincronización o copia de seguridad.
+El dispositivo y el navegador pueden ser compartidos por varios estudiantes. Por tanto, la persistencia local debe funcionar como caché aislada por UID, experiencia, intento y versión; nunca puede utilizar una clave global basada únicamente en el identificador de experiencia. La fuente persistente del expediente será Firestore, con reglas que contrasten el propietario del documento con `request.auth.uid`.
+
+Al cambiar de estudiante mediante el botón «Estudiante nuevo», el sistema debe guardar y sincronizar el expediente del usuario actual, cerrar su contexto y su sesión de Firebase Authentication, y permitir el ingreso con la cuenta del siguiente estudiante. El botón no borra expedientes ni elimina avances previos. Al regresar, cada estudiante recupera únicamente sus propios intentos.
+
+Si no hay conectividad, los cambios pendientes se conservan en una cola local namespaced por UID e intento, con estado de sincronización explícito. No se permite que otra cuenta lea, sobrescriba o absorba esos cambios. El sistema no debe cerrar o cambiar de cuenta silenciosamente si existen escrituras pendientes sin conservar de forma segura.
+
+La aplicación debe gestionar cambios de versión del paquete, integridad del estado y recuperación tras recarga o cierre de pestaña. Debe distinguir con claridad entre datos confirmados en Firestore y datos que siguen pendientes en el dispositivo. La recuperación en otro dispositivo depende de los datos efectivamente sincronizados con Firestore.
 
 ### 7.7 Reto o evaluación final
 
@@ -315,12 +321,20 @@ La primera versión se considerará aceptable cuando:
 10. Muestre en el catálogo únicamente las experiencias autorizadas para publicación.
 11. Mantenga responsabilidades diferenciadas y una integración de datos definida entre Experiencias de Aprendizaje y TELLUS Learning (SGA), sin duplicar funciones ni acoplar sus modelos internos.
 12. Considere accesibilidad, DUA y ajustes PIAR con privacidad adecuada.
-13. Mantenga el avance local y permita reanudar la experiencia en el mismo dispositivo y navegador.
+13. Mantenga el avance individual por UID autenticado, experiencia, versión e intento; permita reanudarlo en dispositivos compartidos sin contaminación cruzada entre cuentas, y sincronice con Firestore con cola local segura para desconexiones.
 14. Respete los prerrequisitos de misiones para desbloquear laboratorios y refleje el avance real en la barra de progreso.
 15. Genere un PDF final con el proceso completo, resultados comparables antes-después, radar de componentes ICFES definidos y retroalimentación diferenciada.
 16. Entregue a TELLUS Learning los avances parciales, resultados estructurados y evidencia final, con trazabilidad del estudiante, experiencia, versión e intento.
 17. Mantenga los metadatos y herramientas de análisis fuera de la interfaz del estudiante y disponibles en el dashboard restringido del SGA.
 18. Permita exportar los datos a Excel desde el entorno de gestión autorizado, sin exigir al estudiante descargarlo ni procesarlo.
+
+### Criterios adicionales de seguridad y aislamiento
+
+19. El botón «Estudiante nuevo» guarda y sincroniza el expediente actual, cierra la sesión autenticada y permite ingresar con otra cuenta sin borrar los datos anteriores.
+20. Ningún estudiante puede consultar, modificar ni descargar expedientes o intentos de otra cuenta, incluso manipulando identificadores desde el navegador.
+21. Los cambios offline quedan separados por UID e intento y nunca se atribuyen a otra cuenta.
+22. Las reglas de Firestore y Storage se prueban con Firebase Emulator; no se considera suficiente ocultar información desde la interfaz.
+23. Los PDF y demás evidencias se generan desde el expediente autenticado y el intento correspondiente, con trazabilidad de estudiante, experiencia, versión e intento.
 
 ## 13. Plan de trabajo
 
