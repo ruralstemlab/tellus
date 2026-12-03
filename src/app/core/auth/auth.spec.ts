@@ -11,11 +11,6 @@ vi.mock('firebase/auth', () => ({
   })
 }));
 
-vi.mock('../../../environments/firebase.config', () => ({
-  auth: {},
-  db: {}
-}));
-
 describe('AuthService', () => {
   let service: AuthService;
 
