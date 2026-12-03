@@ -189,6 +189,28 @@ TELLUS Learning debe disponer de un dashboard de acceso restringido a los roles 
 
 El dashboard debe distinguir datos individuales de resultados agregados, aplicar controles de acceso y evitar que los datos sensibles o la información PIAR se expongan a usuarios no autorizados. Los indicadores deben mostrar qué población, periodo, instrumento y versión de experiencia sustentan cada resultado. No se deben mezclar dimensiones o versiones no comparables sin advertirlo.
 
+
+## 7.11 Filosofía pedagógica transversal: aprender haciendo, jugando y experimentando
+
+La filosofía descrita en esta sección es el estándar común de todas las Experiencias de Aprendizaje de TELLUS, no una característica opcional ni exclusiva de una experiencia o asignatura.
+
+**Principio rector:** aprender haciendo, jugando, experimentando y resolviendo problemas; evaluar para comprender el progreso y retroalimentar para mejorar.
+
+La secuencia pedagógica común comprende:
+
+1. **Diagnosticar:** reconocer conocimientos, habilidades y competencias de entrada.
+2. **Preparar:** ofrecer contenidos, explicaciones, ejemplos y recursos para construir los aprendizajes necesarios.
+3. **Desafiar:** proponer misiones y retos progresivos con criterios de logro y desbloqueo.
+4. **Experimentar y jugar:** permitir que el estudiante aprenda mediante simuladores, videojuegos educativos, laboratorios virtuales, retos interactivos, exploración de variables, toma de decisiones, resolución de problemas y otras formas de interacción lúdica y experimental.
+5. **Acompañar:** registrar el avance, mostrar el progreso y permitir reanudar el trabajo en el mismo dispositivo; sincronizar con el SGA cuando exista conectividad.
+6. **Evaluar:** aplicar un reto final o evaluación de salida alineada con las dimensiones que se diagnosticaron.
+7. **Retroalimentar:** comparar resultados, identificar fortalezas y dificultades y ofrecer recomendaciones particulares y diferenciadas.
+8. **Documentar:** generar la evidencia final para el estudiante y transmitir los datos parciales y finales a TELLUS Learning para el seguimiento y análisis autorizado.
+
+La secuencia es un marco pedagógico común, no una plantilla rígida de pantallas. Cada experiencia podrá organizar las actividades de manera pertinente a su disciplina, edad, objetivos y metodología. El juego puede ser el medio principal para aprender y no debe tratarse únicamente como recompensa o actividad recreativa al final.
+
+Todas las experiencias deberán ofrecer datos compatibles con el modelo analítico del SGA, aunque sus mecánicas, contenidos, instrumentos, misiones y laboratorios sean diferentes.
+
 ## 8. Inclusión, DUA y PIAR
 
 Las experiencias deben considerar el Diseño Universal para el Aprendizaje (DUA) desde su diseño y contemplar los ajustes razonables que correspondan a estudiantes con Plan Individual de Ajustes Razonables (PIAR). Aunque las experiencias desarrolladas hasta ahora no hayan implementado todavía esta adaptación, el módulo debe incorporarla como requisito de diseño y evolución; no debe quedar como una nota opcional para una etapa indefinida.
