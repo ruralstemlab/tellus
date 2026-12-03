@@ -4,12 +4,16 @@ import { vi } from 'vitest';
 
 import { AuthService } from './auth.service';
 
-vi.mock('firebase/auth', () => ({
-  onAuthStateChanged: vi.fn((_auth: unknown, callback: (user: null) => void) => {
-    callback(null);
-    return vi.fn();
-  })
-}));
+vi.mock('firebase/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('firebase/auth')>();
+  return {
+    ...actual,
+    onAuthStateChanged: vi.fn((_auth: unknown, callback: (user: null) => void) => {
+      callback(null);
+      return vi.fn();
+    })
+  };
+});
 
 describe('AuthService', () => {
   let service: AuthService;
