@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/firestore', () => ({
@@ -13,8 +14,7 @@ vi.mock('firebase/firestore', () => ({
   }
 }));
 
-vi.mock('../../../../environments/firebase.config', () => ({ db: {} }));
-
+import { StudentExperienceIndexedDbService } from './student-experience-indexed-db.service';
 import { StudentExperienceAttemptQueueService } from './student-experience-attempt-queue.service';
 
 class MemoryIndexedDb {
@@ -46,7 +46,13 @@ describe('StudentExperienceAttemptQueueService', () => {
 
   beforeEach(() => {
     database = new MemoryIndexedDb();
-    service = new StudentExperienceAttemptQueueService(database as never);
+    TestBed.configureTestingModule({
+      providers: [
+        StudentExperienceAttemptQueueService,
+        { provide: StudentExperienceIndexedDbService, useValue: database }
+      ]
+    });
+    service = TestBed.inject(StudentExperienceAttemptQueueService);
     localStorage.clear();
   });
 
