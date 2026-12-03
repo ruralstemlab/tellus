@@ -19,12 +19,7 @@ export class StudentExperienceAttemptCacheService {
       attempt.attemptId
     );
 
-    const serialized = JSON.stringify(attempt, (_property, value: unknown) => {
-      if (value instanceof Timestamp) {
-        return { __tellusTimestamp: value.toMillis() };
-      }
-      return value;
-    });
+    const serialized = JSON.stringify(this.encode(attempt));
 
     window.localStorage.setItem(key, serialized);
   }
@@ -41,19 +36,7 @@ export class StudentExperienceAttemptCacheService {
 
     if (!serialized) return null;
 
-    return JSON.parse(serialized, (_property, value: unknown) => {
-      if (
-        value &&
-        typeof value === 'object' &&
-        '__tellusTimestamp' in value &&
-        typeof (value as { __tellusTimestamp: unknown }).__tellusTimestamp === 'number'
-      ) {
-        return Timestamp.fromMillis(
-          (value as { __tellusTimestamp: number }).__tellusTimestamp
-        );
-      }
-      return value;
-    }) as StudentExperienceAttemptWithId;
+    return this.decode(JSON.parse(serialized)) as StudentExperienceAttemptWithId;
   }
 
   remove(studentId: string, experienceId: string, attemptId: string): void {
@@ -74,6 +57,37 @@ export class StudentExperienceAttemptCacheService {
       encodeURIComponent(experienceId),
       encodeURIComponent(attemptId)
     ].join('.');
+  }
+
+  private encode(value: unknown): unknown {
+    if (value instanceof Timestamp) {
+      return { __tellusTimestamp: value.toMillis() };
+    }
+    if (Array.isArray(value)) return value.map((item) => this.encode(item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, this.encode(item)])
+      );
+    }
+    return value;
+  }
+
+  private decode(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((item) => this.decode(item));
+    if (value && typeof value === 'object') {
+      if (
+        '__tellusTimestamp' in value &&
+        typeof (value as { __tellusTimestamp: unknown }).__tellusTimestamp === 'number'
+      ) {
+        return Timestamp.fromMillis(
+          (value as { __tellusTimestamp: number }).__tellusTimestamp
+        );
+      }
+      return Object.fromEntries(
+        Object.entries(value).map(([key, item]) => [key, this.decode(item)])
+      );
+    }
+    return value;
   }
 
   private assertBrowserStorage(): void {
