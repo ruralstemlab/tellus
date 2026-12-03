@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -36,13 +37,15 @@ export class StudentExperienceAttemptService {
     private readonly queue: StudentExperienceAttemptQueueService
   ) {
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        if (auth.currentUser) {
+      const syncIfReady = () => {
+        if (auth.currentUser && navigator.onLine) {
           void this.flushPendingQueue().catch((error: unknown) => {
             console.error('No fue posible sincronizar la cola de experiencias:', error);
           });
         }
-      });
+      };
+      window.addEventListener('online', syncIfReady);
+      onAuthStateChanged(auth, syncIfReady);
     }
   }
 
@@ -59,7 +62,24 @@ export class StudentExperienceAttemptService {
       return draft;
     }
     const attemptId = doc(collection(db, ATTEMPTS_COLLECTION)).id;
-    return this.persistCreate(studentId, attemptId, input);
+    try {
+      return await this.persistCreate(studentId, attemptId, input);
+    } catch (error) {
+      if (!this.isConnectivityError(error)) throw error;
+      const operation = await this.queue.enqueueCreate(studentId, input);
+      const now = Timestamp.now();
+      const draft: StudentExperienceAttemptWithId = {
+        studentId, experienceId: input.experienceId.trim(), packageVersion: input.packageVersion.trim(),
+        attemptNumber: 0, status: 'in_progress',
+        ...(input.academicContext ? { academicContext: input.academicContext } : {}),
+        missions: [], laboratories: [],
+        progress: { completedMissions: 0, totalMissions: 0, completedLaboratories: 0, totalLaboratories: 0, percentage: 0 },
+        evidences: [], startedAt: now, updatedAt: now, schemaVersion: 1,
+        attemptId: operation.attemptId, localOnly: true
+      };
+      await this.cache.save(draft);
+      return draft;
+    }
   }
 
   /**
@@ -189,7 +209,7 @@ export class StudentExperienceAttemptService {
       throw error;
     }
 
-    if (!snapshot.exists()) return null;
+    if (!snapshot.exists()) return this.cache.read(studentId, experienceId, attemptId);
     const data = snapshot.data() as StudentExperienceAttempt;
     if (data.studentId !== studentId || data.experienceId !== experienceId) {
       throw new Error('El intento solicitado no pertenece a la cuenta autenticada.');
@@ -245,7 +265,15 @@ export class StudentExperienceAttemptService {
       if (!cached) throw new Error('No existe un expediente local para actualizar.');
       return cached;
     }
-    return this.persistUpdate(studentId, experienceId, attemptId, changes);
+    try {
+      return await this.persistUpdate(studentId, experienceId, attemptId, changes);
+    } catch (error) {
+      if (!this.isConnectivityError(error)) throw error;
+      await this.enqueueUpdate(experienceId, attemptId, changes);
+      const cached = await this.cache.read(studentId, experienceId, attemptId);
+      if (!cached) throw new Error('No existe un expediente local para conservar la actualización offline.');
+      return cached;
+    }
   }
 
   private async applyQueuedOperation(
@@ -391,6 +419,13 @@ export class StudentExperienceAttemptService {
 
   private safeDocumentId(value: string): string {
     return encodeURIComponent(value.trim());
+  }
+
+  private isConnectivityError(error: unknown): boolean {
+    const code = (error as { code?: string })?.code;
+    return code === 'unavailable' || code === 'deadline-exceeded' ||
+      code === 'network-request-failed' ||
+      (typeof navigator !== 'undefined' && !navigator.onLine);
   }
 
   private errorMessage(error: unknown): string {
