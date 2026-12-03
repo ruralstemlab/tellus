@@ -4,16 +4,33 @@ import { vi } from 'vitest';
 
 import { AuthService } from './auth.service';
 
-vi.mock('firebase/auth', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('firebase/auth')>();
-  return {
-    ...actual,
-    onAuthStateChanged: vi.fn((_auth: unknown, callback: (user: null) => void) => {
-      callback(null);
-      return vi.fn();
-    })
-  };
-});
+vi.mock('firebase/app', () => ({
+  initializeApp: vi.fn().mockReturnValue({})
+}));
+
+vi.mock('firebase/auth', () => ({
+  getAuth: vi.fn().mockReturnValue({}),
+  onAuthStateChanged: vi.fn((_auth: unknown, callback: (user: null) => void) => {
+    callback(null);
+    return vi.fn();
+  }),
+  createUserWithEmailAndPassword: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+  signOut: vi.fn(),
+  sendPasswordResetEmail: vi.fn(),
+  updateProfile: vi.fn()
+}));
+
+vi.mock('firebase/firestore', () => ({
+  getFirestore: vi.fn().mockReturnValue({}),
+  doc: vi.fn(),
+  setDoc: vi.fn(),
+  serverTimestamp: vi.fn()
+}));
+
+vi.mock('firebase/storage', () => ({
+  getStorage: vi.fn().mockReturnValue({})
+}));
 
 describe('AuthService', () => {
   let service: AuthService;
