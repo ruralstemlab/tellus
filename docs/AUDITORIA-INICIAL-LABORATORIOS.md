@@ -243,3 +243,90 @@ El nuevo módulo tendrá catálogo editorial, paquetes y versiones propios. El i
 7. Definir acceso a datos individuales, agregados y exportaciones Excel por rol.
 
 **Conclusión del punto 2:** la plataforma dispone de autenticación, perfiles, Firestore, Storage inicializado y modelos/servicios amplios en TELLUS Learning. Sin embargo, no existe todavía integración completa de experiencias HTML con el SGA ni sincronización remota del estado local. Los riesgos prioritarios son la identificación del estudiante en localStorage, la validación confiable de resultados, las reglas de autorización y la ausencia de configuración versionada de Storage. Esta auditoría no modificó código funcional ni reglas.
+
+
+## 10. Hallazgo crítico adicional: aislamiento de expedientes por cuenta en dispositivos compartidos
+
+**Origen del hallazgo:** aclaración funcional del responsable del proyecto, 3 de diciembre de 2026, contrastada con el código versionado consultado en esta rama. Cada estudiante dispone de una cuenta propia de TELLUS y varios estudiantes pueden utilizar sucesivamente el mismo dispositivo.
+
+### 10.1 Causa técnica confirmada en el código revisado
+
+En `src/app/pages/tellus-learning/services/learning-state.service.ts`:
+
+- La clave de almacenamiento se construye únicamente con el prefijo `tellus.learning-state.` y el `experienceId`.
+- No incorpora el UID autenticado ni un identificador de intento.
+- El modelo `LearningState` declara `studentId` como opcional.
+- El servicio carga, modifica y guarda el mismo estado local por experiencia, sin comprobar que corresponda al usuario autenticado.
+- `resetAll()` elimina todas las claves del prefijo, por lo que no debe utilizarse como mecanismo indiscriminado de cambio de estudiante: podría destruir avances locales pendientes de sincronización.
+- La persistencia descrita en el servicio es `localStorage`; no se observó sincronización de ese estado con Firestore.
+
+En `src/app/core/auth/auth.service.ts`, `logout()` ejecuta `signOut(auth)`, pero no coordina el guardado/sincronización del estado pedagógico antes de cerrar sesión ni invoca un cierre seguro del contexto de aprendizaje.
+
+**Conclusión:** el estado local puede sobrevivir al cambio de cuenta y volver a cargarse para otro usuario en el mismo navegador. Este comportamiento es compatible con el incidente de contaminación cruzada descrito por el responsable del proyecto.
+
+### 10.2 Riesgos de autorización confirmados en las reglas versionadas
+
+En `firestore.rules`:
+
+- Las funciones `isAdmin()`, `isTeacher()` e `isStudent()` consultan el rol del perfil, pero no verifican que el perfil esté activo.
+- El propietario de `users/{userId}` puede actualizar campos distintos de `uid` y `role`, incluido potencialmente `active`.
+- Las reglas de `submissions` permiten al estudiante actualizar campos no enumerados expresamente, siempre que se conserven algunos campos protegidos.
+- Las reglas de `progress` permiten al estudiante crear y actualizar su documento propio, pero no validan una lista cerrada de campos ni la inmutabilidad de todos los metadatos académicos.
+- La autorización de lectura de colecciones académicas debe validarse junto con las consultas reales del cliente y con pruebas de reglas; no basta con filtrar datos en la interfaz.
+
+Estos hallazgos son una revisión estática del archivo versionado. No prueban por sí solos qué reglas están desplegadas actualmente en Firebase Console.
+
+### 10.3 Comportamiento obligatorio de cambio de estudiante
+
+Como cada estudiante tiene cuenta propia, el cambio de estudiante debe realizarse mediante cambio de cuenta autenticada, no mediante un nombre introducido manualmente ni mediante un simple reinicio de pantalla.
+
+Flujo requerido:
+
+1. Bloquear nuevas interacciones mientras se prepara el cambio de cuenta.
+2. Guardar el estado actual en una cola local identificada por UID, experiencia, intento y versión.
+3. Sincronizar el expediente con Firestore y confirmar la escritura antes de cerrar sesión, cuando exista conectividad.
+4. Si no hay conectividad, conservar los cambios pendientes bajo el UID propietario, marcar claramente que no están sincronizados y no permitir que otra cuenta los lea o los sobrescriba.
+5. Cerrar el contexto en memoria del estudiante actual y ejecutar el cierre de sesión de Firebase Authentication.
+6. Esperar a que Firebase confirme el cambio de identidad y cargar exclusivamente la caché y los expedientes del nuevo UID autenticado.
+7. Crear un intento nuevo cuando el estudiante inicia por primera vez, o recuperar únicamente su propio intento cuando reanuda la experiencia.
+8. Generar informes y evidencias consultando el expediente persistido del UID autenticado y el intento seleccionado, nunca un estado global del navegador.
+
+El botón visible «Estudiante nuevo» debe iniciar este flujo. No debe borrar expedientes ni utilizar `resetAll()` para separar usuarios.
+
+### 10.4 Identidad y claves de aislamiento
+
+La identidad de cada ejecución debe vincular, como mínimo:
+
+- `studentId`: UID de Firebase Authentication, obtenido de la sesión autenticada.
+- `experienceId`: identificador de la experiencia publicada.
+- `attemptId`: identificador único del intento del estudiante.
+- `version`: versión exacta del paquete ejecutado.
+
+La clave local debe estar namespaced por UID, experiencia e intento. El cliente no puede decidir libremente el propietario de un expediente: Firestore debe contrastar `studentId` con `request.auth.uid` y aplicar autorización también a lecturas, escrituras y consultas. Los identificadores enviados por el cliente no son prueba de identidad.
+
+### 10.5 Límites de la corrección y estrategia
+
+La arquitectura acordada para Experiencias de Aprendizaje es independiente del modelo interno de TELLUS Learning. Por tanto:
+
+- La nueva implementación tendrá sus propios modelos, servicios, colecciones y reglas para expedientes e intentos.
+- Compartirá Firebase Authentication y los perfiles/roles como infraestructura de identidad.
+- No reutilizará el estado global de `LearningStateService` ni las colecciones académicas del SGA como almacenamiento interno del nuevo módulo.
+- La integración futura con TELLUS Learning consumirá resultados mediante el contrato acordado, sin acoplar los modelos internos.
+- Las correcciones a TELLUS Learning existente se tratarán como una intervención separada, con análisis de impacto y pruebas de regresión; no se cambiará ese flujo de forma colateral durante la construcción del nuevo módulo.
+
+### 10.6 Pruebas de aceptación obligatorias
+
+Antes de habilitar el módulo para estudiantes, se deben verificar al menos estos escenarios con Firebase Emulator y pruebas funcionales:
+
+1. Estudiante A guarda un avance, cierra sesión y Estudiante B ingresa desde el mismo navegador: B no ve ni modifica ningún dato de A.
+2. Estudiante A vuelve a ingresar: recupera exactamente su propio avance.
+3. A y B realizan la misma experiencia: sus intentos, respuestas, diagnósticos, evaluaciones, evidencias y PDF quedan separados.
+4. El estudiante B intenta leer o modificar un documento de A cambiando el ID en la petición: Firestore deniega la operación.
+5. Se interrumpe la conexión durante el guardado: los cambios pendientes permanecen asociados a A y no se mezclan con B.
+6. Se cierra la pestaña o se recarga el navegador durante un intento: el sistema recupera el último estado confirmado y advierte sobre cualquier cambio pendiente.
+7. El botón «Estudiante nuevo» no elimina el expediente ni los intentos previos.
+8. Un usuario inactivo no puede operar como estudiante, docente ni administrador.
+9. Los informes PDF se generan exclusivamente a partir del expediente y del intento correctos.
+10. Las reglas desplegadas en Firebase Console coinciden con las reglas revisadas y probadas desde el repositorio.
+
+**Estado:** causa del aislamiento local confirmada por inspección estática; corrección de código, reglas, sincronización y pruebas aún pendiente. No se han modificado archivos funcionales ni reglas de Firebase en esta etapa.
