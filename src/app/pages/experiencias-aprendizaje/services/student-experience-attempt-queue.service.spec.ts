@@ -2,17 +2,21 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('firebase/firestore', () => ({
-  collection: vi.fn((_db: unknown, name: string) => ({ name })),
-  doc: vi.fn((_collection: unknown, id?: string) => ({ id: id ?? `generated-${Math.random().toString(36).slice(2)}` })),
-  Timestamp: class Timestamp {
-    constructor(readonly seconds: number, readonly nanoseconds: number) {}
-    toMillis() { return this.seconds * 1000 + this.nanoseconds / 1_000_000; }
-    static fromMillis(value: number) {
-      return new this(Math.floor(value / 1000), (value % 1000) * 1_000_000);
+vi.mock('firebase/firestore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('firebase/firestore')>();
+  return {
+    ...actual,
+    collection: vi.fn((_db: unknown, name: string) => ({ name })),
+    doc: vi.fn((_collection: unknown, id?: string) => ({ id: id ?? `generated-${Math.random().toString(36).slice(2)}` })),
+    Timestamp: class Timestamp {
+      constructor(readonly seconds: number, readonly nanoseconds: number) {}
+      toMillis() { return this.seconds * 1000 + this.nanoseconds / 1_000_000; }
+      static fromMillis(value: number) {
+        return new this(Math.floor(value / 1000), (value % 1000) * 1_000_000);
+      }
     }
-  }
-}));
+  };
+});
 
 import { StudentExperienceIndexedDbService } from './student-experience-indexed-db.service';
 import { StudentExperienceAttemptQueueService } from './student-experience-attempt-queue.service';
