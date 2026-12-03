@@ -47,7 +47,7 @@ export class StudentExperienceIndexedDbService {
   async put<T extends { operationId: string }>(storeName: 'queue', value: T): Promise<void>;
   async put(storeName: 'attempts' | 'queue', value: { key?: string; operationId?: string }): Promise<void> {
     const database = await this.openDatabase();
-    await this.request<void>(database.transaction(storeName, 'readwrite').objectStore(storeName).put(value));
+    await this.request<IDBValidKey>(database.transaction(storeName, 'readwrite').objectStore(storeName).put(value));
   }
 
   async get<T>(storeName: 'attempts' | 'queue', key: IDBValidKey): Promise<T | undefined> {
@@ -63,7 +63,7 @@ export class StudentExperienceIndexedDbService {
 
   async delete(storeName: 'attempts' | 'queue', key: IDBValidKey): Promise<void> {
     const database = await this.openDatabase();
-    await this.request<void>(database.transaction(storeName, 'readwrite').objectStore(storeName).delete(key));
+    await this.request<undefined>(database.transaction(storeName, 'readwrite').objectStore(storeName).delete(key));
   }
 
   private request<T>(request: IDBRequest<T>): Promise<T> {
