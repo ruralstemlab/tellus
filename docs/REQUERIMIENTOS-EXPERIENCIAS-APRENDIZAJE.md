@@ -152,7 +152,7 @@ Al completar la secuencia requerida, el estudiante realiza un reto final o evalu
 
 ### 7.8 Informe PDF y retroalimentación diferenciada
 
-Al finalizar, la experiencia debe generar un informe PDF estructurado que documente el proceso y sus resultados. Como mínimo debe presentar:
+Al finalizar, la experiencia debe generar un informe PDF estructurado que documente el proceso y sus resultados. Este informe está dirigido al estudiante y debe presentar información comprensible, pedagógica y útil para orientar su aprendizaje. No debe exponer metadatos técnicos, tablas estadísticas internas ni controles de análisis reservados al docente o administrador. Como mínimo debe presentar:
 
 - Identificación académica mínima del estudiante y referencia de la experiencia.
 - Resultado del diagnóstico inicial.
@@ -167,6 +167,27 @@ Al finalizar, la experiencia debe generar un informe PDF estructurado que docume
 El radar no debe usar componentes genéricos si la experiencia declara componentes específicos. Las dimensiones del diagnóstico y de la evaluación final deben ser comparables y estar documentadas. No se deben inventar puntuaciones ni presentar como medido aquello que no se evaluó. La comparación describe progreso observado; por sí sola no demuestra causalidad.
 
 El PDF es una evidencia del proceso completo, no solamente un comprobante de que el estudiante ingresó o terminó la actividad.
+
+### 7.9 Separación entre experiencia del estudiante y analítica institucional
+
+La interfaz que utiliza el estudiante debe mantenerse sencilla y centrada en el aprendizaje. No debe mostrar archivos Excel, metadatos técnicos, matrices de datos, identificadores internos, indicadores estadísticos administrativos ni herramientas de análisis que no necesita para desarrollar la experiencia.
+
+La experiencia debe transmitir a TELLUS Learning tanto los avances parciales como los resultados finales en formato estructurado. Los datos detallados se utilizarán en el SGA para seguimiento, evaluación y análisis estadístico. La descarga de Excel se conserva como herramienta de trabajo para docentes, investigadores y administradores autorizados; no será una tarea que se imponga al estudiante.
+
+### 7.10 Dashboard estadístico y evaluativo del SGA
+
+TELLUS Learning debe disponer de un dashboard de acceso restringido a los roles institucionales autorizados. Este panel permitirá consultar, analizar y exportar la información que producen las experiencias, por ejemplo:
+
+- Resultados del diagnóstico inicial y de la evaluación final.
+- Cumplimiento de misiones y condiciones de desbloqueo.
+- Progreso parcial y final de los laboratorios.
+- Tiempos, intentos y estados de ejecución cuando la experiencia los registre y sean pertinentes.
+- Resultados por dimensión, competencia o componente específico evaluado.
+- Comparaciones antes-después por estudiante, grupo, grado, curso o experiencia, según permisos y calidad de los datos.
+- Distribuciones, promedios, frecuencias, variabilidad y otros estadísticos apropiados al tipo de variable y al tamaño de la muestra.
+- Exportación de datos a Excel para análisis estadístico, investigación y elaboración de informes.
+
+El dashboard debe distinguir datos individuales de resultados agregados, aplicar controles de acceso y evitar que los datos sensibles o la información PIAR se expongan a usuarios no autorizados. Los indicadores deben mostrar qué población, periodo, instrumento y versión de experiencia sustentan cada resultado. No se deben mezclar dimensiones o versiones no comparables sin advertirlo.
 
 ## 8. Inclusión, DUA y PIAR
 
@@ -223,14 +244,16 @@ La integración debe diseñarse como un contrato explícito entre ambos módulos
 - Qué contexto académico puede enviar al iniciar la experiencia y con qué permisos.
 - Cómo se identifica de forma segura la sesión o intento del estudiante.
 - Qué estructura común tendrán los resultados: objetivos o dimensiones evaluadas, puntuaciones, respuestas o indicadores pertinentes, fechas, estado y metadatos necesarios.
-- Cómo se devuelve y almacena la evidencia completa, incluido el PDF estructurado con diagnóstico, misiones, progreso, laboratorios, evaluación final, comparación antes-después, radar ICFES y retroalimentación diferenciada.
+- Cómo se devuelve y almacena la evidencia completa, incluido el PDF orientado al estudiante con diagnóstico, misiones, progreso, laboratorios, evaluación final, comparación antes-después, radar ICFES y retroalimentación diferenciada.
+- Cómo se transmiten avances parciales y resultados finales como datos estructurados para el dashboard estadístico y evaluativo del SGA.
 - Cómo se conserva el estado local de la experiencia y cómo se sincronizan con el SGA los resultados y evidencias, sin perder avances cuando hay desconexiones.
+- Cómo se separan los datos visibles al estudiante de los metadatos e indicadores de gestión reservados a roles autorizados.
 - Cómo se gestionan reintentos, interrupciones, duplicados, errores de conexión y experiencias offline.
 - Cómo se preserva la trazabilidad entre estudiante, actividad del SGA, versión de experiencia e intento realizado.
 
 La experiencia no debe escribir directamente en las colecciones internas de TELLUS Learning ni depender de sus servicios privados. La comunicación debe pasar por una interfaz o mecanismo acordado, con autenticación, autorización y validación. Tampoco se deben duplicar en Experiencias de Aprendizaje las funciones generales del SGA.
 
-El PDF es una posible evidencia académica, no necesariamente el único formato válido para todas las áreas STEAM. La evidencia y los resultados estructurados deben poder consumirse por TELLUS Learning sin obligar a que todos los aprendizajes se reduzcan a un PDF.
+El PDF es una posible evidencia académica, no necesariamente el único formato válido para todas las áreas STEAM. La evidencia y los resultados estructurados deben poder consumirse por TELLUS Learning sin obligar a que todos los aprendizajes se reduzcan a un PDF. Los avances parciales alimentarán el seguimiento y el dashboard estadístico/evaluativo del SGA; la exportación Excel quedará disponible para docentes, investigadores y administradores autorizados, no como una tarea del estudiante.
 
 ### 10.4 Biblioteca Viva
 
@@ -273,7 +296,9 @@ La primera versión se considerará aceptable cuando:
 13. Mantenga el avance local y permita reanudar la experiencia en el mismo dispositivo y navegador.
 14. Respete los prerrequisitos de misiones para desbloquear laboratorios y refleje el avance real en la barra de progreso.
 15. Genere un PDF final con el proceso completo, resultados comparables antes-después, radar de componentes ICFES definidos y retroalimentación diferenciada.
-16. Entregue a TELLUS Learning los resultados estructurados y la evidencia final, con trazabilidad del estudiante, experiencia, versión e intento.
+16. Entregue a TELLUS Learning los avances parciales, resultados estructurados y evidencia final, con trazabilidad del estudiante, experiencia, versión e intento.
+17. Mantenga los metadatos y herramientas de análisis fuera de la interfaz del estudiante y disponibles en el dashboard restringido del SGA.
+18. Permita exportar los datos a Excel desde el entorno de gestión autorizado, sin exigir al estudiante descargarlo ni procesarlo.
 
 ## 13. Plan de trabajo
 
