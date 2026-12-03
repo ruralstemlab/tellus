@@ -152,7 +152,7 @@ export interface StudentExperienceAttemptWithId
  */
 export type CreateStudentExperienceAttemptInput = Pick<
   StudentExperienceAttempt,
-  'experienceId' | 'packageVersion' | 'attemptNumber'
+  'experienceId' | 'packageVersion'
 > & {
   academicContext?: StudentExperienceAttempt['academicContext'];
 };
