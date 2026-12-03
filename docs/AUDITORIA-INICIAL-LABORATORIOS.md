@@ -114,13 +114,32 @@ La primera iteración debe ser conservadora:
 
 La protección significa que no se reemplazarán ni rediseñarán sin autorización. Los cambios funcionales futuros se harán con diffs pequeños, revisables y limitados.
 
-## 7. Próxima auditoría técnica pendiente
+## 7. Decisión arquitectónica: integración con TELLUS Learning (SGA)
 
-Antes de programar la carga y ejecución de experiencias, revisar:
+TELLUS Learning se concibe como el Sistema de Gestión del Aprendizaje (SGA) de la plataforma. Experiencias de Aprendizaje será un módulo especializado e independiente en su gestión de contenidos, paquetes HTML, catálogo, revisión editorial, publicación y versiones, pero integrado con el SGA para soportar el proceso académico.
+
+La separación no significa aislamiento de datos. TELLUS Learning necesita consumir la información que las experiencias producen para registrar participación, resultados, evaluación, evidencias y seguimiento. A su vez, podrá proporcionar a una experiencia el contexto mínimo autorizado para iniciar una ejecución (por ejemplo, estudiante, actividad, grupo, grado, asignatura y periodo).
+
+La integración debe realizarse mediante un contrato explícito y validado, sin que Experiencias de Aprendizaje escriba directamente en las colecciones internas del SGA ni dependa de sus modelos o servicios privados. El contrato deberá resolver como mínimo:
+
+- Referencia a la experiencia publicada y a la versión ejecutada.
+- Contexto académico enviado por el SGA.
+- Identificación segura de sesión e intento.
+- Formato de resultados estructurados y estado de ejecución.
+- Entrega y almacenamiento de evidencias, incluidos PDF cuando sean pertinentes.
+- Reintentos, duplicados, desconexiones y sincronización offline.
+- Trazabilidad entre estudiante, actividad, experiencia, versión e intento.
+
+La auditoría de los modelos y servicios existentes de TELLUS Learning debe determinar qué mecanismos de integración pueden reutilizarse. No se debe asumir que las colecciones actuales (`experiences`, `submissions`, `evaluations`, `feedback`, `progress`) son el almacenamiento propio de Experiencias de Aprendizaje. Tampoco se deben alterar ni romper los flujos actuales del SGA.
+
+## 8. Próxima auditoría técnica pendiente
+
+Antes de programar la carga, ejecución e integración, revisar:
 - Reglas y configuración de Firebase Storage (no se encontró `storage.rules` en la raíz consultada).
-- Reglas Firestore para roles, autoría, estados editoriales y versiones.
-- Servicios existentes de autenticación y perfiles.
+- Reglas Firestore para roles, autoría, estados editoriales y versiones del nuevo módulo.
+- Servicios existentes de autenticación y perfiles que puedan compartirse.
 - Estrategia de alojamiento y ejecución segura de paquetes HTML.
-- Relación con los modelos existentes de `experiences`, `submissions`, `evaluations` y `feedback` de TELLUS Learning.
+- Modelos, servicios y reglas actuales de TELLUS Learning para definir una interfaz de integración sin acoplamiento interno.
+- Formato de intercambio de contexto, resultados y evidencias entre los módulos.
 
-**Conclusión:** el módulo actual tiene una base visual que debe conservarse. Su estructura funcional es sencilla y las subpáginas por área están vacías; por eso la transformación más segura es convertir la landing STEAM en el acceso al catálogo de experiencias, conservando su diseño y evitando rediseñar componentes globales.
+**Conclusión:** el módulo actual tiene una base visual que debe conservarse. Su estructura funcional es sencilla y las subpáginas por área están vacías; por eso la transformación más segura es convertir la landing STEAM en el acceso al catálogo de experiencias, conservando su diseño y evitando rediseñar componentes globales. La nueva funcionalidad será propia, pero se integrará con TELLUS Learning como SGA mediante un contrato de datos que permita aprovechar resultados y evidencias dentro del seguimiento académico.
