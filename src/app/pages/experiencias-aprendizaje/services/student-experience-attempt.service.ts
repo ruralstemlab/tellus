@@ -206,8 +206,16 @@ export class StudentExperienceAttemptService {
       const code = (error as { code?: string }).code;
       if (code === 'unavailable' || code === 'deadline-exceeded' || (typeof navigator !== 'undefined' && !navigator.onLine)) {
         const cached = await this.cache.read(studentId, experienceId, attemptId);
-        if (cached && cached.studentId === studentId && cached.experienceId === experienceId) {
-          return cached;
+        const queued = await this.queue.list(studentId);
+        const createOperation = queued.find((item) =>
+          item.kind === 'create' && item.attemptId === attemptId &&
+          item.experienceId === experienceId && item.status !== 'synced'
+        );
+        const recovered = cached ?? (createOperation?.kind === 'create'
+          ? this.buildLocalDraft(createOperation)
+          : null);
+        if (recovered && recovered.studentId === studentId && recovered.experienceId === experienceId) {
+          return this.applyPendingUpdates(recovered, queued);
         }
       }
       throw error;
@@ -215,14 +223,15 @@ export class StudentExperienceAttemptService {
 
     if (!snapshot.exists()) {
       const cached = await this.cache.read(studentId, experienceId, attemptId);
-      if (!cached) return null;
       const queued = await this.queue.list(studentId);
-      const hasUnsentCreate = queued.some((item) =>
+      const createOperation = queued.find((item) =>
         item.kind === 'create' && item.attemptId === attemptId &&
         item.experienceId === experienceId && item.status !== 'synced'
       );
-      // Un 404 confirmado en servidor no revive copias locales ya sincronizadas.
-      return hasUnsentCreate ? cached : null;
+      // Un 404 confirmado no revive expedientes sincronizados; la cola sí recupera un alta pendiente.
+      if (createOperation?.kind !== 'create') return null;
+      const recovered = cached ?? this.buildLocalDraft(createOperation);
+      return this.applyPendingUpdates(recovered, queued);
     }
     const data = snapshot.data() as StudentExperienceAttempt;
     if (data.studentId !== studentId || data.experienceId !== experienceId) {
