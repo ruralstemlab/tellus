@@ -52,6 +52,12 @@ export class StudentExperienceAttemptService {
   ): Promise<StudentExperienceAttemptWithId> {
     const studentId = this.requireAuthenticatedUid();
     this.validateCreateInput(input);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const operation = await this.enqueueCreate(input);
+      const draft = await this.cache.read(studentId, input.experienceId.trim(), operation.attemptId);
+      if (!draft) throw new Error('El borrador offline no pudo recuperarse desde IndexedDB.');
+      return draft;
+    }
     const attemptId = doc(collection(db, ATTEMPTS_COLLECTION)).id;
     return this.persistCreate(studentId, attemptId, input);
   }
@@ -233,6 +239,12 @@ export class StudentExperienceAttemptService {
   ): Promise<StudentExperienceAttemptWithId> {
     const studentId = this.requireAuthenticatedUid();
     this.validateUpdateInput(changes);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await this.enqueueUpdate(experienceId, attemptId, changes);
+      const cached = await this.cache.read(studentId, experienceId, attemptId);
+      if (!cached) throw new Error('No existe un expediente local para actualizar.');
+      return cached;
+    }
     return this.persistUpdate(studentId, experienceId, attemptId, changes);
   }
 
